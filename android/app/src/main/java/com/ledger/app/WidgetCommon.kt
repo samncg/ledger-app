@@ -17,8 +17,8 @@ import com.ledger.app.data.defaultCatColors
 import com.ledger.app.data.defaultCategories
 import com.ledger.app.ui.parseColor
 import com.ledger.app.ui.t
-import com.ledger.app.util.addDays
 import com.ledger.app.util.parseDateOrNull
+import com.ledger.app.util.splitSpending
 import com.ledger.app.util.todayKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,12 +27,11 @@ import kotlinx.coroutines.launch
 /* ═══════════════════════════════════════════
    WIDGET SUPPORT — shared plumbing for the
    home-screen widgets that sit alongside
-   LedgerWidget (pie, budget, piggy, streak).
+   LedgerWidget (pie, budget, piggy).
    ═══════════════════════════════════════════ */
 
 private const val TAG = "LedgerWidget"
 private const val MAX_PERIOD_DAYS = 400
-private const val MAX_STREAK_DAYS = 3650
 private val FALLBACK_CAT_COLOR = 0xFF7C8896.toInt()
 
 /** Secondary text in the dark theme (the palette's dim covers light) and the over-budget red. */
@@ -74,8 +73,6 @@ data class WidgetSnapshot(
     val piggyTarget: Double = 0.0,
     /** Already capped at 100 for progress bars. */
     val piggyPct: Double = 0.0,
-    val spendStreak: Int = 0,
-    val loggedToday: Boolean = false,
     val pieThickness: Float = 3.6f,
     val pieGap: Float = 0f,
     /** Widget theme: true = dark (the shipped look), false = light. */
@@ -155,12 +152,15 @@ suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot {
     var spent = 0.0
     val start = settings?.let { parseDateOrNull(it.startDate) }
     if (settings != null && start != null) {
-        val spentByDay = expenses.groupBy({ it.date }, { it.amount }).mapValues { (_, v) -> v.sum() }
+        /* Spread bills count by their slices — every slice inside the period, future days
+           included — exactly like computeDerived's periodSpent. */
+        val split = splitSpending(expenses)
         for (i in 0 until settings.periodDays.coerceIn(1, MAX_PERIOD_DAYS)) {
             val date = start.plusDays(i.toLong()).toString()
+            spent += split.reservedByDay[date] ?: 0.0
             if (date > today) continue
             periodDates += date
-            spent += spentByDay[date] ?: 0.0
+            spent += split.spentByDay[date] ?: 0.0
         }
     }
     val periodSpent = if (spent.isFinite()) spent else 0.0
@@ -180,24 +180,6 @@ suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot {
     val piggySaved = if (piggy.saved.isFinite() && piggy.saved > 0.0) piggy.saved else 0.0
     val piggyTarget = if (piggy.target.isFinite() && piggy.target > 0.0) piggy.target else 0.0
 
-    /* Daily spend streak — same rule as computeDerived: consecutive days with a logged
-       expense, with prefs.streakGrace missed days forgiven. */
-    val spendDays = expenses.mapNotNull { parseDateOrNull(it.date)?.toString() }.toHashSet()
-    val loggedToday = today in spendDays
-    val grace = (prefs?.streakGrace ?: 0).coerceIn(0, 60)
-    var spendStreak = 0
-    var cursor = if (loggedToday) today else addDays(today, -1)
-    var misses = 0
-    while (spendStreak < MAX_STREAK_DAYS) {
-        if (cursor in spendDays) {
-            spendStreak++
-            cursor = addDays(cursor, -1)
-        } else if (misses < grace) {
-            misses++
-            cursor = addDays(cursor, -1)
-        } else break
-    }
-
     return WidgetSnapshot(
         ready = settings != null,
         cur = cur,
@@ -211,8 +193,6 @@ suspend fun loadWidgetSnapshot(context: Context): WidgetSnapshot {
         piggySaved = piggySaved,
         piggyTarget = piggyTarget,
         piggyPct = if (piggyTarget > 0.0) (piggySaved / piggyTarget * 100.0).coerceAtMost(100.0) else 0.0,
-        spendStreak = spendStreak,
-        loggedToday = loggedToday,
         pieThickness = prefs?.pieThickness?.takeIf { it.isFinite() } ?: 3.6f,
         pieGap = prefs?.pieGap?.takeIf { it.isFinite() } ?: 0f,
         widgetDark = prefs?.widgetDark ?: true,
@@ -263,7 +243,7 @@ abstract class BaseWidget : AppWidgetProvider() {
 
 /**
  * Re-broadcasts APPWIDGET_UPDATE so placed widgets re-render from the latest data.
- * [LedgerWidget] keeps its own `refresh`; [NEW_WIDGETS] covers the four widgets added
+ * [LedgerWidget] keeps its own `refresh`; [NEW_WIDGETS] covers the three widgets added
  * alongside it, and the periodic worker refreshes both.
  */
 object WidgetRefresher {
@@ -272,7 +252,6 @@ object WidgetRefresher {
         PieWidget::class.java,
         BudgetWidget::class.java,
         PiggyWidget::class.java,
-        StreakWidget::class.java,
     )
 
     fun refreshNew(context: Context) {

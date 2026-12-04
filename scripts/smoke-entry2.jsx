@@ -19,7 +19,6 @@ import HistoryCard from '../src/components/cards/HistoryCard';
 import PiggyCard from '../src/components/cards/PiggyCard';
 import AutoCard from '../src/components/cards/AutoCard';
 import BackupCard from '../src/components/cards/BackupCard';
-import StreakCard from '../src/components/cards/StreakCard';
 
 const noop = () => {};
 const set = noop;
@@ -132,7 +131,7 @@ export default () => {
       setDraftStartDate={set} today="2026-08-17" draftBalance="" setDraftBalance={set}
       saveSetup={noop} triggerImport={noop}/>,
     <Hero key="hero" heroLabel="Available today" heroValue={12.34} MYR={MYR} healthBadge={() => null}
-      streak={2} balancesOn todaySaved={5} topUpTotal={100} setMoveMode={set} setShowTopUp={set}
+      balancesOn topUpTotal={100} setMoveMode={set} setShowTopUp={set}
       todayRemaining={12.34} dailyBudget={20} effectiveMonthlyBudget={600} settings={{ periodDays: 30 }}
       runningBalance={40} avgDailySpend={15} daysOver={1} projectedTotal={450} projectedDelta={150}
       budgetPctFull={40} periodSpent={240} dayCells={[]} theme={theme} today="2026-08-17"
@@ -156,19 +155,23 @@ export default () => {
     <HistoryCard key="hist" expenses={[]} topUps={[]} cats={cats} filterCats={[]} toggleFilterCat={noop}
       setFilterCats={set} showFilters setShowFilters={set} historySearch="" setHistorySearch={set}
       historySort="date-desc" setHistorySort={set} dateFrom="" setDateFrom={set} dateTo="" setDateTo={set}
-      activeFilterCount={0} resetFilters={noop} historyList={[]} historySpentTotal={0}
-      historyToppedTotal={0} groupedHistory={[{ label: null, items: [] }]} MYR={MYR} today="2026-08-17"
+      activeFilterCount={0} resetFilters={noop} historyList={[{ id: 'm1', type: 'piggy', piggyId: 'p1', piggyName: 'Holiday', date: '2026-08-16', amount: 30, note: '' }]} historySpentTotal={0}
+      historyToppedTotal={0} groupedHistory={[{ label: null, items: [
+        { id: 'm1', type: 'piggy', piggyId: 'p1', piggyName: 'Holiday', date: '2026-08-16', amount: 30, note: '' },
+        { id: 'm2', type: 'piggy', piggyId: 'p1', piggyName: 'Holiday', date: '2026-08-17', amount: -10, note: '' },
+      ] }]} MYR={MYR} today="2026-08-17"
       balancesOn startEdit={noop} duplicateExpense={noop} removeExpense={noop} removeTopUp={noop}/>,
     <PiggyCard key="piggy" piggies={[{ id: 'p1', name: 'Piggy bank', target: 200, saved: 50, texture: null, soundId: 'coin', soundCustom: null }]}
       activePiggyId="p1" setActivePiggyId={set} addPiggy={noop} renamePiggy={noop}
-      savePiggyTarget={noop} depositPiggy={noop} breakPiggy={noop} deletePiggy={noop}
+      savePiggyTarget={noop} depositPiggy={noop} withdrawPiggy={noop} breakPiggy={noop} deletePiggy={noop}
       updatePiggyTexture={noop} updatePiggySound={noop} MYR={MYR} showToast={noop}/>,
-    <AutoCard key="auto" autoType="expense" setAutoType={set} autoAmount="" setAutoAmount={set}
-      autoCat="food" setAutoCat={set} autoFreq="monthly" setAutoFreq={set} autoStart="2026-08-01"
-      setAutoStart={set} autoNote="" setAutoNote={set} addAutomation={noop} cats={cats} balancesOn
-      recurring={[]} runRecurring={noop} removeAutomation={noop} toggleAutomation={noop}
+    <AutoCard key="auto" autoAmount="" setAutoAmount={set}
+      autoCat="food" setAutoCat={set} autoFreq="days" setAutoFreq={set} autoEvery="30" setAutoEvery={set} autoStart="2026-08-01"
+      setAutoStart={set} autoNote="" setAutoNote={set} autoAlloc="spread" setAutoAlloc={set}
+      addAutomation={noop} cats={cats}
+      recurring={[{ id: 'r1', type: 'expense', amount: 50, category: 'food', note: 'Phone plan', freq: 'days', every: 28,
+        start: '2026-08-01', last: '2026-08-01', active: true, alloc: 'spread' }]} runRecurring={noop} removeAutomation={noop} toggleAutomation={noop}
       nextRun={() => 'Due today'} MYR={MYR} today="2026-08-17"/>,
-    <StreakCard key="streak" streak={5} best={12} loggedToday grace={1}/>,
     <BackupCard key="backup" exportData={noop} exportCSV={noop} triggerImport={noop}
       settings={{ monthlyBudget: 600, periodDays: 30, startDate: '2026-08-01' }}
       setDraftBudget={set} setDraftDays={set} setDraftStartDate={set} setDraftBalance={set}

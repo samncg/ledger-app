@@ -14,6 +14,7 @@ import androidx.work.WorkManager
 import com.ledger.app.data.Repository
 import com.ledger.app.ui.t
 import com.ledger.app.util.fmt
+import com.ledger.app.util.splitSpending
 import com.ledger.app.util.todayKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,8 +90,12 @@ class LedgerWidget : AppWidgetProvider() {
         val cur = data.prefs?.currency ?: "MYR"
         val today = todayKey()
         val topUpTotal = data.topUps?.sumOf { it.amount } ?: 0.0
-        val dailyBudget = (settings.monthlyBudget + topUpTotal) / settings.periodDays.coerceAtLeast(1)
-        val todaySpent = data.expenses.orEmpty().filter { it.date == today }.sumOf { it.amount }
+        /* Same allowance the app shows: spread bills set aside today's slice and don't count as
+           today's spending (util/Bills.kt). */
+        val split = splitSpending(data.expenses.orEmpty())
+        val dailyBudget = (settings.monthlyBudget + topUpTotal) / settings.periodDays.coerceAtLeast(1) -
+            (split.reservedByDay[today] ?: 0.0)
+        val todaySpent = split.spentByDay[today] ?: 0.0
         val remaining = dailyBudget - todaySpent
 
         views.setTextViewText(R.id.widget_label, t("hero.labelAvailable"))

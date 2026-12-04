@@ -11,6 +11,4 @@
     <string name="widget_budget_desc">การใช้จ่ายในงวดนี้เทียบกับงบประมาณรายเดือนของคุณ</string>
     <string name="widget_piggy_label">กระปุกออมสิน</string>
     <string name="widget_piggy_desc">ความคืบหน้าไปสู่เป้าหมายกระปุกออมสินของคุณ</string>
-    <string name="widget_streak_label">สถิติการบันทึกต่อเนื่อง</string>
-    <string name="widget_streak_desc">จำนวนวันที่บันทึกติดต่อกัน</string>
 </resources>

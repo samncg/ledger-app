@@ -12,6 +12,4 @@
     <string name="widget_budget_desc">Period spend against your monthly budget</string>
     <string name="widget_piggy_label">Piggy bank</string>
     <string name="widget_piggy_desc">Progress towards your piggy bank goal</string>
-    <string name="widget_streak_label">Log streak</string>
-    <string name="widget_streak_desc">Days logged in a row</string>
 </resources>

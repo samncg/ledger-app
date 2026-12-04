@@ -28,7 +28,7 @@ basic blur.
 Everything that matters for budgeting, ported 1:1 from the web app's logic:
 
 - Setup (budget, period, start date, bank balance, currency)
-- Daily allowance, rollover, bank balance + banked leftovers, streaks,
+- Daily allowance, rollover, bank balance + banked leftovers,
   top-ups / money moves (budget · balance · return · withdraw)
 - Log-a-spend card with quick amounts, frequent suggestions, single-category
   selection, edit/duplicate/delete with undo
@@ -37,8 +37,8 @@ Everything that matters for budgeting, ported 1:1 from the web app's logic:
 - Spending trend: line chart (per-category series, allowance baseline,
   tap-to-inspect) and GitHub-style heatmap (30/90/365d)
 - History: search, category filters, date range, 4 sort modes, date grouping
-- Automations: recurring spending / top-ups / balance rules with backfill
-- Piggy bank: goal, deposits, break (moves back to balance)
+- Automations: recurring spending (daily, weekly, monthly or every N days) with backfill; bills can be spread over the rest of the month or until the next payment
+- Piggy bank: goal, deposits, partial withdrawals, break (moves back to balance); moves show in History
 - Data & backup: JSON backup (web-compatible format), CSV export, restore
 - Cloud sync: Firebase Firestore + Google Sign-In synchronization across web and Android apps
 - Wallpaper: Custom photo backdrop with adjustable background dimming and blur intensity
@@ -49,7 +49,7 @@ Everything that matters for budgeting, ported 1:1 from the web app's logic:
 - History and Log spend are full-screen views that open with a slide-up animation
   from the bottom navigation pill; the dashboard keeps the hero summary + breakdown + trend + automations + piggy + backup
 - Home-screen widgets (Android only, no web counterpart): allowance left today, category
-  pie chart, budget progress, piggy bank and log streak; light/dark widget theme, refreshed
+  pie chart, budget progress and piggy bank; light/dark widget theme, refreshed
   every 15 minutes and whenever the app is backgrounded
 
 ## What's intentionally different (web-only cosmetics)

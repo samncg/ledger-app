@@ -187,15 +187,8 @@ input[type="number"]{-moz-appearance:textfield}
 }
 .hero-badge.pos{background:color-mix(in srgb,var(--positive) 12%,transparent);color:var(--positive);border:1px solid color-mix(in srgb,var(--positive) 22%,transparent)}
 .hero-badge.warn{background:color-mix(in srgb,var(--warning) 12%,transparent);color:var(--warning);border:1px solid color-mix(in srgb,var(--warning) 22%,transparent)}
+.hero-badge.dim{background:var(--surface-2);color:var(--text-dim);border:1px solid var(--border)}
 .hero-badge.neg{background:color-mix(in srgb,var(--negative) 12%,transparent);color:var(--negative);border:1px solid color-mix(in srgb,var(--negative) 22%,transparent)}
-.streak-badge{
-  display:inline-flex;align-items:center;gap:6px;
-  padding:5px 12px;border-radius:var(--radius-full);
-  font-size:11.5px;font-weight:600;
-  background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);
-  border:1px solid color-mix(in srgb,var(--accent) 22%,transparent);
-  font-family:var(--font-mono,'JetBrains Mono',monospace);
-}
 
 .overspend{
   margin-top:16px;display:inline-flex;align-items:center;gap:10px;
@@ -558,14 +551,6 @@ select.input{
 .insight-item strong{color:var(--text);font-weight:700;font-family:var(--font-mono,'JetBrains Mono',monospace)}
 .insight-sep{color:var(--text-muted)}
 
-/* Streak card — the current run reads as a big number on the left */
-.streak-body{display:flex;align-items:center;gap:20px}
-.streak-big{display:flex;flex-direction:column;align-items:flex-start;flex:0 0 auto;min-width:72px}
-.streak-big-num{font-size:46px;font-weight:700;line-height:1;letter-spacing:-.02em}
-.streak-big-unit{font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.1em;margin-top:4px}
-.streak-detail{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--text-dim)}
-.streak-detail strong{color:var(--text)}
-.streak-hint{font-size:11.5px;color:var(--text-muted);line-height:1.4}
 
 .breakdown-body{display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:center}
 @media(max-width:520px){.breakdown-body{grid-template-columns:1fr;justify-items:center;gap:20px}}

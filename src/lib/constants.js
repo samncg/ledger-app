@@ -210,7 +210,7 @@ export const HEAT_PRESETS={
 
 /* ─── Piggy bank ─── */
 export const PIGGY_GIF="https://terraria.wiki.gg/images/Flying_Piggy_Bank_%28animated%29.gif?63ff5d";
-export const FREQ_OPTIONS={daily:"Daily",weekly:"Weekly",monthly:"Monthly"};
+export const FREQ_OPTIONS={daily:"Daily",weekly:"Weekly",monthly:"Monthly",days:"Every N days"};
 
 export const PREF_DEFAULTS={
   currency:"MYR",compact:false,pieThickness:3.6,pieGap:0,groupHistory:true,
@@ -230,10 +230,9 @@ export const PREF_DEFAULTS={
   piggyTexture:null,piggySound:true,piggySoundId:'coin',piggySoundCustom:null,
   budgetAlerts:true, // in-app alerts at 80% / 100% of category and monthly budgets
   appLock:false,     // require a PIN to open the app
-  streakGrace:0,     // missed days forgiven inside a spend streak (0 = off)
   edgeBlur:true,     // progressive blur+fade at the top and bottom of the app (Android)
   lang:'en',         // UI language: en | es | zh | ru | th | ja | ko
   travel:{active:false,name:'',currency:'USD',rate:1,start:'',rateAuto:true,rateUpdatedAt:''}, // travel mode — log in a foreign currency
 };
 
-export const DEFAULT_CARD_ORDER=['log','breakdown','trend','history','insights','streak','auto','piggy','backup'];
+export const DEFAULT_CARD_ORDER=['log','breakdown','trend','history','insights','auto','piggy','backup'];

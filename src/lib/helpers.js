@@ -36,38 +36,6 @@ export const uid=()=>Date.now()+Math.random().toString(36).slice(2,6);
 /* String-safe id tie-breaker — ids are strings, so b.id-a.id would be NaN. */
 export const cmpId=(a,b)=>a.id<b.id?-1:a.id>b.id?1:0;
 
-/* ─── Daily spend streak ───
-   Consecutive days with at least one logged expense. `current` stays alive until a
-   whole day is missed (so today not being logged yet doesn't break it); `best` is the
-   longest run ever. `grace` forgives that many missed days inside a single run
-   (a "streak grace day"). */
-export const spendStreaks=(expenses,today,grace=0)=>{
-  const skip=Math.max(0,Math.floor(grace)||0);
-  const days=new Set();
-  for(const e of expenses||[]){if(e&&e.date)days.add(e.date)}
-  const loggedToday=days.has(today);
-  let current=0;
-  let d=loggedToday?today:addDays(today,-1);
-  let misses=0;
-  while(true){
-    if(days.has(d)){current++;d=addDays(d,-1)}
-    else if(misses<skip){misses++;d=addDays(d,-1)}
-    else break;
-  }
-  let best=0;
-  for(const day of days){
-    if(days.has(addDays(day,1)))continue; // only measure from the end of a run
-    let n=0,cur=day,m=0;
-    while(true){
-      if(days.has(cur)){n++;cur=addDays(cur,-1)}
-      else if(m<skip){m++;cur=addDays(cur,-1)}
-      else break;
-    }
-    if(n>best)best=n;
-  }
-  return {current,best,loggedToday};
-};
-
 /* Merge a stored card order with the known cards: keep the user's order, drop unknown
    ids, and append cards added since — so shipping a new card never resets a layout. */
 export const mergeCardOrder=(stored,known)=>{
@@ -214,11 +182,14 @@ export const loadGoogleFont=(family)=>{
 export const customFontStack=name=>`'${name}',system-ui,-apple-system,BlinkMacSystemFont,sans-serif`;
 
 /* Advance a Date by a frequency — used by automations. */
-export const advanceDate=(d,freq,anchor)=>{
+/* Day count of an "every N days" rule, clamped so malformed data can't stall or skip years. */
+export const ruleEvery=n=>Math.min(365,Math.max(1,Math.round(+n)||1));
+export const advanceDate=(d,freq,anchor,every)=>{
   // Parse bare yyyy-MM-dd strings as LOCAL time — new Date('yyyy-MM-dd') is UTC
   // and can land a day early in UTC-negative zones, re-adding a recurring entry.
   const nd=new Date(typeof d==='string'?d+"T00:00:00":d);
   if(freq==='weekly')nd.setDate(nd.getDate()+7);
+  else if(freq==='days')nd.setDate(nd.getDate()+ruleEvery(every));
   else if(freq==='monthly'){
     /* Monthly rules stay anchored on the rule's start day-of-month (clamped to the length of
        each month), so a rule that starts on the 31st doesn't drift to the 28th after February

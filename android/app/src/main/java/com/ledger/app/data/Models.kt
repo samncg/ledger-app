@@ -55,6 +55,10 @@ data class Expense(
     currency; these two carry the foreign figure for display. */
     val currency: String? = null,
     val foreignAmount: Double? = null,
+    /** Set only on automated bills that are spread: the inclusive date window whose daily
+    allowances share the cost (see util/Bills.kt). Absent = counts on [date]. */
+    val spreadFrom: String? = null,
+    val spreadTo: String? = null,
 )
 
 @Serializable
@@ -79,6 +83,17 @@ data class Piggy(
     val texture: String? = null,
     val soundId: String? = "coin",
     val soundCustom: String? = null,
+    /** Every move in or out, oldest first, so History can show them. */
+    val log: List<PiggyMove> = emptyList(),
+)
+
+/** One piggy bank move: [amount] > 0 went in from the bank balance, < 0 came back out. */
+@Serializable
+data class PiggyMove(
+    @Serializable(with = StringOrNumberSerializer::class)
+    val id: String,
+    val date: String,
+    val amount: Double,
 )
 
 @Serializable
@@ -89,11 +104,21 @@ data class Rule(
     val amount: Double,
     val category: String = "",
     val note: String = "",
-    val freq: String,      // "daily" | "weekly" | "monthly"
+    val freq: String,      // "daily" | "weekly" | "monthly" | "days"
     val start: String,
     val last: String? = null,
     val active: Boolean = true,
+    /** "day" | "month" | "spread" — see util/Bills.kt. */
+    val alloc: String = "day",
+    /** Days between payments when [freq] is "days" (1–365); unused otherwise. */
+    val every: Int = 1,
 )
+
+/**
+ * Automations only post spending now; one-off top-ups go through Move money. Older budget and
+ * balance rules are dropped wherever rules come in (storage, sync, backups).
+ */
+fun spendRules(rules: List<Rule>): List<Rule> = rules.filter { it.type == "expense" }
 
 @Serializable
 data class Settings(
@@ -173,12 +198,11 @@ data class Prefs(
     val glassRefractionHeight: Int = 20,
     val glassChromaticAmount: Int = 100,
     val glassInnerOpacity: Int = 40, // opacity of the panels nested inside glass cards (0 = clear, 100 = solid)
-    val glassBarBlur: Int = 0,       // blur for the UI glass that is not a card (bottom bar, bubbles)
-    val glassBarOpacity: Int = 0,    // how solid that non-card glass is, set apart from the cards
+    val glassBarBlur: Int = 12,      // blur for the UI glass that is not a card (bottom bar, bubbles)
+    val glassBarOpacity: Int = 35,   // how solid that non-card glass is, set apart from the cards
     val glassBar: Boolean = true,    // liquid glass for the bottom bar and bubbles (cards have their own toggle)
     val glassDefaultsRev: Int = 0,   // bumped when the liquid-glass defaults are refreshed, to migrate older stores
     val leftHanded: Boolean = false, // mirror the floating buttons to the left, for left-handed use
-    val streakGrace: Int = 0,        // missed days forgiven inside a spend streak (0 = off)
     val edgeBlur: Boolean = true,    // progressive blur+fade at the top and bottom of the screen
     val lang: String = "en",         // UI language: en | es | zh | ru | th | ja | ko
     val widgetDark: Boolean = true, // dark widget theme; false = light
@@ -270,7 +294,7 @@ val defaultHeatColors = mapOf(
 )
 
 val defaultCardOrder =
-    listOf("log", "breakdown", "insights", "trend", "history", "streak", "auto", "piggy", "backup")
+    listOf("log", "breakdown", "insights", "trend", "history", "auto", "piggy", "backup")
 
 /**
  * Merge a stored card order with the known cards: keep the user's order, drop unknown

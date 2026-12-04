@@ -458,18 +458,6 @@ export default function CustomizeDrawer({
                 <div className="section-desc" style={{marginTop:8}}>{t('drawer.prefs.languageDesc')}</div>
               </Section>
 
-              <Section title={t('sec.streaks')}>
-                <div className="field-label" style={{marginBottom:8}}>{t('pref.streakGrace')}</div>
-                <div className="drawer-tabs">
-                  {[0,1,2].map(n=>(
-                    <button key={n} className={`drawer-tab ${(prefs.streakGrace||0)===n?'active':''}`} onClick={()=>persistPrefs({...prefs,streakGrace:n})}>
-                      {n===0?t('pref.graceOff'):n}
-                    </button>
-                  ))}
-                </div>
-                <div className="section-desc" style={{marginTop:8}}>{t('pref.streakGraceDesc')}</div>
-              </Section>
-
               <Section title={t('sec.preferences')} defaultOpen>
                 <ToggleRow label={t('pref.compact')} desc={t('pref.compactDesc')}
                   on={!!prefs.compact} onToggle={()=>persistPrefs({...prefs,compact:!prefs.compact})}/>

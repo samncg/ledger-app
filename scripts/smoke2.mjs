@@ -15,12 +15,11 @@ const { default: render } = await import('../.smoke2/smoke-entry2.js');
 try {
   const html = render();
   for (const needle of ['Customize', 'Budget settings', 'Move to budget', 'Log a spend', 'Category breakdown',
-    'Spending trend', 'History', 'Piggy bank', 'Automations', 'Data &amp; backup', 'Available today',
-    'Streak',
+    'Spending trend', 'History', 'Piggy bank', 'Automations', 'Every 28 days', 'Every N days', 'Withdraw', 'Into Holiday', 'Out of Holiday', 'Data &amp; backup', 'Available today',
     'Wallpaper (Local)', 'Weather effects', 'Glass &amp; transparency', 'Presets', 'Interface', 'Status',
     'Typography', 'Card panels', 'Card layout', 'Desktop cat',
     'Pie chart', 'Ring thickness', 'Trend style', 'Category colors', 'Your categories', 'Add category',
-    'Preferences', 'Balance', 'Streaks', 'Language', 'Travel', 'Travel mode', 'Home currency', 'Cloud sync', 'Keyboard shortcuts',
+    'Preferences', 'Balance', 'Language', 'Travel', 'Travel mode', 'Home currency', 'Cloud sync', 'Keyboard shortcuts',
     'Tags', 'Search commands…']) {
     if (!html.includes(needle)) throw new Error('missing: ' + needle);
   }

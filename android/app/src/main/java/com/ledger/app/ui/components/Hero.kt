@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Wallet
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -93,11 +94,10 @@ fun Hero(
                     )
                     Spacer(Modifier.height(8.dp))
                     ChipFlow {
-                        if (s.balancesOn && s.todaySaved > 0) {
-                            Badge(positive) {
-                                Icon(Icons.Outlined.Wallet, null, Modifier.size(11.dp))
-                                Text(t("hero.savedToday", "amount" to myr(s.todaySaved)), fontSize = 11.sp)
-                            }
+                        /* What today's spending has come to so far — red once it runs past the allowance. */
+                        Badge(if (s.todayRemaining < 0) negative else cs.onSurfaceVariant) {
+                            Icon(Icons.Outlined.TrendingUp, null, Modifier.size(11.dp))
+                            Text(t("hero.spentToday", "amount" to myr(s.todaySpent)), fontSize = 11.sp)
                         }
                         if (s.topUpTotal > 0) {
                             Badge(positive) {
@@ -126,7 +126,9 @@ fun Hero(
                 StatBox(
                     t("hero.dailyAllowance"),
                     myr(s.dailyBudget),
-                    t(
+                    /* With bills spread over today, say where the rest of the allowance went. */
+                    if (s.reservedToday > 0.005) t("hero.billsSetAside", "amount" to myr(s.reservedToday))
+                    else t(
                         "screen.dashboard.perDays",
                         "amount" to myr(s.effectiveMonthlyBudget),
                         "days" to s.settings?.periodDays
@@ -174,11 +176,8 @@ fun Hero(
 
             /* ── Budget progress ── */
             Spacer(Modifier.height(14.dp))
-            val budgetLeft = s.effectiveMonthlyBudget - s.periodSpent
-            val budgetLeftText = if (budgetLeft >= 0) t("hero.left", "amount" to myr(budgetLeft)) else t(
-                "hero.over",
-                "amount" to myr(Math.abs(budgetLeft))
-            )
+            /* The real share used, uncapped, so going over reads as e.g. "112% used" in red. */
+            val budgetUsed = if (s.effectiveMonthlyBudget > 0) s.periodSpent / s.effectiveMonthlyBudget * 100 else 0.0
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -192,10 +191,11 @@ fun Hero(
                     color = cs.onSurfaceVariant
                 )
                 Text(
-                    "${myr(s.periodSpent)} / ${myr(s.effectiveMonthlyBudget)} · $budgetLeftText",
+                    "${myr(s.periodSpent)} / ${myr(s.effectiveMonthlyBudget)} · " +
+                        t("hero.pctUsed", "pct" to Math.round(budgetUsed)),
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = cs.onSurfaceVariant
+                    color = if (budgetUsed > 100) negative else cs.onSurfaceVariant
                 )
             }
             Spacer(Modifier.height(6.dp))

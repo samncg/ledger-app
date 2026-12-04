@@ -11,6 +11,4 @@
     <string name="widget_budget_desc">월 예산 대비 기간 지출</string>
     <string name="widget_piggy_label">저금통</string>
     <string name="widget_piggy_desc">저금통 목표 진행률</string>
-    <string name="widget_streak_label">기록 연속</string>
-    <string name="widget_streak_desc">연속으로 기록한 일수</string>
 </resources>

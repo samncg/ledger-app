@@ -6,6 +6,8 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.ledger.app.util.BillAlloc
+import com.ledger.app.util.ruleEvery
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -154,6 +156,11 @@ object FirebaseSyncSerializer {
                 "tags" to e.tags,
                 "currency" to e.currency,
                 "foreignAmount" to e.foreignAmount,
+            ) + (
+                /* Only spread bills carry a window; plain entries stay as they were. */
+                if (e.spreadFrom != null && e.spreadTo != null)
+                    mapOf("spreadFrom" to e.spreadFrom, "spreadTo" to e.spreadTo)
+                else emptyMap()
             )
         }
 
@@ -179,6 +186,7 @@ object FirebaseSyncSerializer {
                 "name" to p.name,
                 "target" to p.target,
                 "saved" to p.saved,
+                "log" to p.log.map { mv -> mapOf("id" to mv.id, "date" to mv.date, "amount" to mv.amount) },
             )
         }
 
@@ -193,6 +201,8 @@ object FirebaseSyncSerializer {
                 "start" to r.start,
                 "last" to r.last,
                 "active" to r.active,
+                "alloc" to r.alloc,
+                "every" to r.every,
             )
         }
 
@@ -228,10 +238,9 @@ object FirebaseSyncSerializer {
             "balancesEnabled" to prefs.balancesEnabled,
             "overspendFromBalance" to prefs.overspendFromBalance,
             "heroMode" to prefs.heroMode,
-            /* Behavioural prefs — language, travel, streaks, reminders — synced in both
+            /* Behavioural prefs — language, travel, reminders — synced in both
                directions. Wallpaper, the liquid-glass look, the widget theme and the app lock
                deliberately stay local: they describe this device, not the budget. */
-            "streakGrace" to prefs.streakGrace,
             "edgeBlur" to prefs.edgeBlur,
             "lang" to prefs.lang,
             "notificationsEnabled" to prefs.notificationsEnabled,
@@ -309,7 +318,12 @@ object FirebaseSyncSerializer {
             val tags = (m["tags"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
             val currency = m["currency"]?.toString()?.takeIf { it.isNotBlank() }
             val foreignAmount = (m["foreignAmount"] as? Number)?.toDouble()
-            Expense(id, date, amount, listOf(singleCat), singleCat, note, receipt, tags, currency, foreignAmount)
+            val spreadFrom = m["spreadFrom"]?.toString()?.takeIf { it.isNotBlank() }
+            val spreadTo = m["spreadTo"]?.toString()?.takeIf { it.isNotBlank() }
+            Expense(
+                id, date, amount, listOf(singleCat), singleCat, note, receipt, tags, currency, foreignAmount,
+                spreadFrom, spreadTo,
+            )
         }
 
         // Top-ups
@@ -338,7 +352,15 @@ object FirebaseSyncSerializer {
             val texture = m["texture"]?.toString()
             val soundId = m["soundId"]?.toString() ?: "coin"
             val soundCustom = m["soundCustom"]?.toString()
-            Piggy(id, name, target, saved, texture, soundId, soundCustom)
+            val log = (m["log"] as? List<*>)?.mapNotNull { mv ->
+                val mm = mv as? Map<*, *> ?: return@mapNotNull null
+                PiggyMove(
+                    mm["id"]?.toString() ?: return@mapNotNull null,
+                    mm["date"]?.toString() ?: return@mapNotNull null,
+                    (mm["amount"] as? Number)?.toDouble() ?: return@mapNotNull null,
+                )
+            } ?: emptyList()
+            Piggy(id, name, target, saved, texture, soundId, soundCustom, log)
         }
         val singlePiggy = (data["piggy"] as? Map<String, Any?>)?.let { m ->
             val target = (m["target"] as? Number)?.toDouble() ?: 0.0
@@ -359,7 +381,9 @@ object FirebaseSyncSerializer {
             val start = m["start"]?.toString() ?: ""
             val last = m["last"]?.toString()
             val active = m["active"] as? Boolean ?: true
-            Rule(id, type, amount, category, note, freq, start, last, active)
+            val alloc = m["alloc"]?.toString()?.takeIf { it in BillAlloc.all } ?: BillAlloc.DAY
+            val every = (m["every"] as? Number)?.toInt()?.let(::ruleEvery) ?: 1
+            Rule(id, type, amount, category, note, freq, start, last, active, alloc, every)
         }
 
         // Settings
@@ -406,7 +430,6 @@ object FirebaseSyncSerializer {
             (m["balancesEnabled"] as? Boolean)?.let { p = p.copy(balancesEnabled = it) }
             (m["overspendFromBalance"] as? Boolean)?.let { p = p.copy(overspendFromBalance = it) }
             m["heroMode"]?.toString()?.let { p = p.copy(heroMode = if (it == "balance") "balance" else "daily") }
-            (m["streakGrace"] as? Number)?.toInt()?.let { p = p.copy(streakGrace = it.coerceIn(0, 60)) }
             (m["edgeBlur"] as? Boolean)?.let { p = p.copy(edgeBlur = it) }
             m["lang"]?.toString()?.let { l -> if (l.isNotEmpty()) p = p.copy(lang = l) }
             (m["notificationsEnabled"] as? Boolean)?.let { p = p.copy(notificationsEnabled = it) }

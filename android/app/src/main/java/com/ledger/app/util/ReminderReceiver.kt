@@ -35,8 +35,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
 
                 if (action == ACTION_DAILY_REMINDER) {
-                    val info = streakInfo(data.expenses.orEmpty().map { it.date }, todayKey(), prefs.streakGrace)
-                    NotificationHelper.showDailyReminder(context, info.current, info.graceRisk)
+                    NotificationHelper.showDailyReminder(context)
                     // Schedule next occurrence
                     NotificationHelper.scheduleDailyReminder(
                         context,

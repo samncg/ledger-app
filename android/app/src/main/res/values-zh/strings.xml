@@ -11,6 +11,4 @@
     <string name="widget_budget_desc">本期支出对比月度预算</string>
     <string name="widget_piggy_label">存钱罐</string>
     <string name="widget_piggy_desc">存钱罐目标的完成进度</string>
-    <string name="widget_streak_label">连续记录</string>
-    <string name="widget_streak_desc">连续记录的天数</string>
 </resources>

@@ -291,4 +291,5 @@ val FREQ_OPTIONS: Map<String, String> = linkedMapOf(
     "daily" to "Daily",
     "weekly" to "Weekly",
     "monthly" to "Monthly",
+    "days" to "Every N days",
 )

@@ -11,6 +11,4 @@
     <string name="widget_budget_desc">Gasto del periodo frente a tu presupuesto mensual</string>
     <string name="widget_piggy_label">Hucha</string>
     <string name="widget_piggy_desc">Progreso hacia tu meta de la hucha</string>
-    <string name="widget_streak_label">Racha de registro</string>
-    <string name="widget_streak_desc">Días registrados seguidos</string>
 </resources>

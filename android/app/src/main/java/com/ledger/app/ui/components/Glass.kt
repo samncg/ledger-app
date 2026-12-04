@@ -177,25 +177,43 @@ fun GlassScreenBackground(content: @Composable BoxScope.() -> Unit) {
     val cs = MaterialTheme.colorScheme
     val glass = LocalGlassStyle.current
     val haze = LocalHazeState.current
-    val insideGlass = glass.insideGlass
+    // BACKDROP mode: light frosted blur over the wallpaper, cards stay solid.
+    val backdrop = glass.screensGlass && haze != null && !glass.insideGlass
+    // INSIDE mode: flat bg + the inner cards become liquid glass.
+    val inside = glass.screensGlass && haze != null && glass.insideGlass
 
-    if (glass.screensGlass && haze != null && !insideGlass) {
-        // BACKDROP mode: light frosted blur over the wallpaper, cards stay solid.
-        val blurRadius = glass.blur.coerceIn(4, 40)
-        // Light, translucent tint — keeps the screen airy instead of dark.
-        val tintAlpha = 0.12f + (glass.opacity.coerceIn(20, 100) / 100f) * 0.22f
-        val blurStyle = remember(blurRadius) {
-            HazeBlurStyle { blurRadius(blurRadius.dp) }
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .hazeBlur(
+    val blurRadius = glass.blur.coerceIn(4, 40)
+    // Light, translucent tint — keeps the screen airy instead of dark.
+    val tintAlpha = 0.12f + (glass.opacity.coerceIn(20, 100) / 100f) * 0.22f
+    val blurStyle = remember(blurRadius) {
+        HazeBlurStyle { blurRadius(blurRadius.dp) }
+    }
+    val innerStyle = if (inside) GlassStyle(
+        enabled = true,
+        blur = glass.blur,
+        opacity = glass.opacity,
+        refraction = glass.refraction,
+        refractionHeight = glass.refractionHeight,
+        chromaticAberration = glass.chromaticAberration,
+        innerOpacity = glass.innerOpacity,
+    ) else GlassStyle()
+
+    /* One tree for every mode: only the modifiers and the wash change, and [content] always sits
+       at the same place. Calling it from a different branch per mode made Compose throw the whole
+       screen away and build it again whenever a glass setting changed — the settings page jumped
+       back to the top every time one of its own glass switches was flipped. */
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(
+                if (backdrop && haze != null) Modifier.hazeBlur(
                     input = HazeInput.Sources(haze),
                     style = blurStyle,
                     performanceMode = HazePerformanceMode.Performance,
-                ),
-        ) {
+                ) else Modifier.background(cs.background)
+            ),
+    ) {
+        if (backdrop) {
             /* The frosted wash, drawn under the screen's own content. */
             Box(
                 Modifier
@@ -203,34 +221,14 @@ fun GlassScreenBackground(content: @Composable BoxScope.() -> Unit) {
                     .background(Color.White.copy(alpha = 0.10f))
                     .background(cs.background.copy(alpha = tintAlpha))
             )
-            CompositionLocalProvider(LocalGlassStyle provides GlassStyle()) { content() }
         }
-    } else {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(cs.background)
-        ) {
-            if (glass.insideGlass && glass.screensGlass && haze != null) {
-                // INSIDE mode: flat bg + the inner cards become liquid glass.
-                CompositionLocalProvider(
-                    LocalGlassStyle provides GlassStyle(
-                        enabled = true,
-                        blur = glass.blur,
-                        opacity = glass.opacity,
-                        refraction = glass.refraction,
-                        refractionHeight = glass.refractionHeight,
-                        chromaticAberration = glass.chromaticAberration,
-                        innerOpacity = glass.innerOpacity,
-                    ),
-                    /* A full screen of inner glass is the heavy case, so render it at the cheaper
-                       budget — this is what stops the Log a spend screen stuttering on scroll. */
-                    LocalGlassPerformance provides HazePerformanceMode.Performance,
-                ) { content() }
-            } else {
-                CompositionLocalProvider(LocalGlassStyle provides GlassStyle()) { content() }
-            }
-        }
+        CompositionLocalProvider(
+            LocalGlassStyle provides innerStyle,
+            /* A full screen of inner glass is the heavy case, so render it at the cheaper
+               budget — this is what stops the Log a spend screen stuttering on scroll. */
+            LocalGlassPerformance provides
+                if (inside) HazePerformanceMode.Performance else LocalGlassPerformance.current,
+        ) { content() }
     }
 }
 

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -364,6 +365,9 @@ fun MoneyDrawer(vm: LedgerViewModel, s: LedgerState, mode: String, setMode: (Str
 @Composable
 fun SettingsScreen(vm: LedgerViewModel, s: LedgerState) {
     var tab by remember { mutableStateOf("theme") }
+    /* Held out here, above the glass wrapper, so the scroll position survives anything that
+       rebuilds the page underneath it (such as a glass setting changing). */
+    val listState = rememberLazyListState()
     val cs = MaterialTheme.colorScheme
     /* With the frosted (liquid-glass) screens on, an opaque theme-coloured band floating over the
        frost reads as an awkward rectangle with a fade under it. So while that mode is on, the
@@ -382,6 +386,7 @@ fun SettingsScreen(vm: LedgerViewModel, s: LedgerState) {
         ) {
             LazyColumn(
                 Modifier.fillMaxSize(),
+                state = listState,
                 contentPadding = PaddingValues(bottom = HUB_BOTTOM_INSET),
             ) {
                 stickyHeader {
@@ -1101,15 +1106,6 @@ private fun PrefsTab(vm: LedgerViewModel, s: LedgerState) {
                 onChange = { vm.setLanguage(it) },
             )
             SectionDesc(t("drawer.languageDesc"))
-        }
-
-        CollapsibleSection(t("sec.streaks"), initiallyOpen = true) {
-            SectionDesc(t("drawer.streaksDesc"))
-            RangeTabs(
-                options = listOf("0" to t("pref.graceOff"), "1" to t("drawer.oneDay"), "2" to t("drawer.twoDays")),
-                selected = s.prefs.streakGrace.toString(),
-                onSelect = { vm.updatePrefs { p -> p.copy(streakGrace = it.toIntOrNull() ?: 0) } },
-            )
         }
 
         SectionTitle(t("sec.preferences"))

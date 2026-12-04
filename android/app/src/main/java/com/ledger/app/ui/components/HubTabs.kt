@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,7 +63,6 @@ import com.ledger.app.ui.components.cards.BreakdownCard
 import com.ledger.app.ui.components.cards.HistoryCard
 import com.ledger.app.ui.components.cards.InsightsCard
 import com.ledger.app.ui.components.cards.PiggyCard
-import com.ledger.app.ui.components.cards.StreakCard
 import com.ledger.app.ui.components.cards.TrendCard
 import com.ledger.app.ui.t
 import com.ledger.app.util.fmt
@@ -89,8 +89,9 @@ internal fun Modifier.glassBar(
     refraction: Float,
     refractionHeight: Float,
     containerColor: Color,
+    dark: Boolean = false,
 ): Modifier {
-    val style = remember(shape, blurDp, lensOn, chromatic, refraction, refractionHeight, containerColor) {
+    val style = remember(shape, blurDp, lensOn, chromatic, refraction, refractionHeight, containerColor, dark) {
         HazeGlassStyle {
             shape(shape)
             tint(containerColor)
@@ -109,9 +110,18 @@ internal fun Modifier.glassBar(
                 else ChromaticAberrationMode.Simple
             )
             /* A soft, broad specular shine — no tight highlight line and no dark rim, so it reads
-               as gloss rather than as a thin stroke inside the button. */
-            specularIntensity(0.4f)
-            ambientResponse(0.25f)
+               as gloss rather than as a thin stroke inside the button. On a dark theme the same
+               shine and ambient lift brightened the black behind the bar into a flat grey slab,
+               so they are toned down there. */
+            specularIntensity(if (dark) BAR_DARK_SPECULAR else 0.4f)
+            ambientResponse(if (dark) BAR_DARK_AMBIENT else 0.25f)
+            if (dark) {
+                /* The material's colour grading pulls toward white by default, which over a dark
+                   scene lifted the pill to a flat grey slab. A small lift keeps it just lighter
+                   than what's behind it, so it still reads as a surface. */
+                whitePoint(BAR_DARK_WHITE_POINT)
+                contrast(0f)
+            }
             edgeShadow(Color.Transparent)
             edgeSoftness(1.dp)
         }
@@ -148,6 +158,24 @@ private val BUBBLE_SIZE = 58.dp
 fun hubTopInset(): Dp =
     WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + HUB_PAGE_CLEARANCE
 
+/** The bars take this share of the cards' colour splitting: at the cards' strength, the small
+pill and bubbles turned the text under them into rainbow fringes. */
+private const val BAR_CHROMATIC_SCALE = 0.3f
+
+/** The bars take this share of the cards' lens bend. At full strength the pill's rim pulled the
+card titles above it in as sharp, squashed text right behind the tab icons. */
+private const val BAR_REFRACTION_SCALE = 0.5f
+
+/** The least tint a bar gets on a dark theme. With none, the glass shine alone lifts the dark
+scene behind it into a flat grey slab that the tab labels disappear into. */
+private const val BAR_DARK_MIN_TINT = 0.3f
+
+/** The bar's shine, ambient lift and white point on a dark theme (the light theme keeps the
+material's own look: shine 0.4, ambient 0.25, default grading). */
+private const val BAR_DARK_SPECULAR = 0.3f
+private const val BAR_DARK_AMBIENT = 0.1f
+private const val BAR_DARK_WHITE_POINT = 0.1f
+
 /** Everything the glass bars read from the shared style, resolved once per bar. */
 private class BarGlass(
     val haze: HazeState?,
@@ -157,6 +185,8 @@ private class BarGlass(
     val refraction: Float,
     val refractionHeight: Float,
     val containerColor: Color,
+    /** Dark theme: tones the shine down so the bar isn't lifted to grey. */
+    val dark: Boolean,
     /* Fallback fill for when the bar's glass is switched off: the tinted container is almost
        fully transparent by default, so an opaque surface is needed or the bar would vanish. */
     val solidColor: Color,
@@ -166,16 +196,22 @@ private class BarGlass(
 private fun rememberBarGlass(sceneHaze: HazeState?): BarGlass {
     val cs = MaterialTheme.colorScheme
     val glass = LocalGlassStyle.current
+    val dark = cs.surface.luminance() < 0.5f
     return BarGlass(
         haze = if (glass.barGlass) sceneHaze ?: LocalHazeState.current else null,
         /* The bars and bubbles have their own blur, so tuning the cards doesn't drag them along. */
         blurDp = glass.barBlur.coerceIn(0, 24).toFloat(),
         /* They always refract: the bar's material should not depend on whether the cards have theirs on. */
         lensOn = true,
-        chromatic = glass.chromaticAberration.coerceIn(0f, 1f),
-        refraction = glass.refraction.coerceIn(0, 40).toFloat(),
+        chromatic = (glass.chromaticAberration * BAR_CHROMATIC_SCALE).coerceIn(0f, 1f),
+        refraction = glass.refraction.coerceIn(0, 40) * BAR_REFRACTION_SCALE,
         refractionHeight = glass.refractionHeight.coerceIn(0, 40).toFloat(),
-        containerColor = cs.surface.copy(alpha = (glass.barOpacity.coerceIn(0, 100) / 100f) * 0.5f),
+        containerColor = cs.surface.copy(
+            alpha = ((glass.barOpacity.coerceIn(0, 100) / 100f) * 0.5f).let { a ->
+                if (dark) maxOf(a, BAR_DARK_MIN_TINT) else a
+            }
+        ),
+        dark = dark,
         solidColor = cs.surface,
     )
 }
@@ -192,6 +228,7 @@ private fun Modifier.barGlass(g: BarGlass, shape: RoundedCornerShape): Modifier 
             refraction = g.refraction,
             refractionHeight = g.refractionHeight,
             containerColor = g.containerColor,
+            dark = g.dark,
         )
     } else {
         clip(shape).background(g.solidColor)
@@ -411,7 +448,6 @@ fun HubTabBody(
                 item { TravelListCard(vm, s) }
             } else {
                 item { Hero(s, { fmt(it, s.cur) }, onMoveMoney, progressFrozen) }
-                item { StreakCard(s) }
             }
         }
     }

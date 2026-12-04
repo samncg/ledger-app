@@ -95,6 +95,20 @@ export default function HistoryCard({
                 </div>
               )}
               {g.items.map(e=>{
+                if(e.type==='piggy'){
+                  /* A piggy bank move: in (from the balance) or out (back to it). Read-only here. */
+                  const into=e.amount>=0;
+                  return(
+                    <div className="tx-row" key={`piggy-${e.piggyId}-${e.id}`} style={{'--cat-color':into?'var(--positive)':'var(--warning)'}}>
+                      <span className="tx-glyph"><I.Target style={{width:15,height:15}}/></span>
+                      <div className="tx-main">
+                        <div className="tx-cat">{into?t('history.piggyIn',{name:e.piggyName}):t('history.piggyOut',{name:e.piggyName})}</div>
+                      </div>
+                      <span className="tx-date">{relativeDate(e.date,today)}</span>
+                      <span className="tx-amount" style={{color:into?'var(--positive)':'var(--warning)'}}>{into?'+':''}{MYR(e.amount)}</span>
+                    </div>
+                  );
+                }
                 if(e.type==='topup'){
                   return(
                     <div className="tx-row" key={`topup-${e.id}`} style={{'--cat-color':e.amount>=0?'var(--positive)':'var(--warning)'}}>

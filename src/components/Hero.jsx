@@ -4,8 +4,8 @@ import { t } from '../lib/i18n';
 
 /* Hero — daily allowance, balance, and the budget progress strip */
 export default function Hero({
-  heroLabel,heroValue,MYR,healthBadge,streak,balancesOn,todaySaved,topUpTotal,
-  setMoveMode,setShowTopUp,todayRemaining,dailyBudget,effectiveMonthlyBudget,settings,
+  heroLabel,heroValue,MYR,healthBadge,balancesOn,topUpTotal,
+  setMoveMode,setShowTopUp,todayRemaining,dailyBudget,effectiveMonthlyBudget,settings,reservedToday=0,todaySpent=0,
   runningBalance,avgDailySpend,daysOver,projectedTotal,projectedDelta,
   budgetPctFull,periodSpent,dayCells,theme,today,relativeDate,elapsedDays,bankedSoFar,
   progressFrozen=false,
@@ -37,14 +37,8 @@ export default function Hero({
           <div className={`hero-number mono ${heroValue<0?'negative':''}`}>{MYR(heroValue)}</div>
           <div className="hero-meta">
             {healthBadge()}
-            {streak>=2&&(
-              <span className="streak-badge">
-                <I.Fire style={{width:12,height:12}}/> {t('hero.daysUnder',{days:streak})}
-              </span>
-            )}
-            {balancesOn&&todaySaved>0&&(
-              <span className="hero-badge pos"><I.Wallet style={{width:11,height:11}}/> {t('hero.savedToday',{amount:MYR(todaySaved)})}</span>
-            )}
+            {/* What today's spending has come to so far — red once it runs past the allowance. */}
+            <span className={`hero-badge ${todayRemaining<0?'neg':'dim'}`}><I.Trend style={{width:11,height:11}}/> {t('hero.spentToday',{amount:MYR(todaySpent)})}</span>
             {topUpTotal>0&&(
               <span className="hero-badge pos"><I.Zap style={{width:11,height:11}}/> {MYR(topUpTotal)} {balancesOn?t('history.movedToBudget'):t('history.toppedUp')}</span>
             )}
@@ -68,7 +62,8 @@ export default function Hero({
         <div>
           <div className="hero-stat-label">{t('hero.dailyAllowance')}</div>
           <div className="hero-stat-value">{MYR(dailyBudget)}</div>
-          <div className="hero-stat-note">{MYR(effectiveMonthlyBudget)} / {settings.periodDays}d</div>
+          {/* With bills spread over today, say where the rest of the allowance went. */}
+          <div className="hero-stat-note">{reservedToday>0.005?t('hero.billsSetAside',{amount:MYR(reservedToday)}):`${MYR(effectiveMonthlyBudget)} / ${settings.periodDays}d`}</div>
         </div>
         {balancesOn?(
           <div>
@@ -103,9 +98,12 @@ export default function Hero({
       <div style={{marginBottom:22}}>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',marginBottom:6}}>
           <span className="strip-label">{t('hero.budgetProgress')}</span>
-          <span className="mono" style={{fontSize:11,color:'var(--text-dim)'}}>
-            {MYR(periodSpent)} / {MYR(effectiveMonthlyBudget)} · {effectiveMonthlyBudget-periodSpent>=0?t('hero.left',{amount:MYR(effectiveMonthlyBudget-periodSpent)}):t('hero.over',{amount:MYR(periodSpent-effectiveMonthlyBudget)})}
-          </span>
+          {/* The real share used, uncapped, so going over reads as e.g. "112% used" in red. */}
+          {(()=>{const used=effectiveMonthlyBudget>0?periodSpent/effectiveMonthlyBudget*100:0;return(
+            <span className="mono" style={{fontSize:11,color:used>100?'var(--negative)':'var(--text-dim)'}}>
+              {MYR(periodSpent)} / {MYR(effectiveMonthlyBudget)} · {t('hero.pctUsed',{pct:Math.round(used)})}
+            </span>
+          )})()}
         </div>
         <div className="piggy-progress">
           <div className={`piggy-progress-fill hero-progress-fill${fillPulse?' pulse':''}`} style={{width:`${shownPct}%`,background:periodSpent>effectiveMonthlyBudget?'var(--negative)':'var(--accent)'}}/>

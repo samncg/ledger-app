@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Wallet
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material3.Icon
@@ -327,6 +328,10 @@ private fun HistoryRow(
     onPreviewReceipt: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    if (e.type == "piggy") {
+        PiggyHistoryRow(s, e, positive, warning)
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         if (e.type == "topup") {
             Box(
@@ -433,6 +438,37 @@ private fun HistoryRow(
             IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
                 Icon(Icons.Outlined.Delete, t("common.delete"), Modifier.size(15.dp), tint = cs.onSurfaceVariant)
             }
+        }
+    }
+}
+
+/** A piggy bank move: in (from the balance) or out (back to it). Read-only here. */
+@Composable
+private fun PiggyHistoryRow(s: LedgerState, e: HistoryEntry, positive: Color, warning: Color) {
+    val cs = MaterialTheme.colorScheme
+    val into = e.amount >= 0
+    val tone = if (into) positive else warning
+    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(tone.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Savings, null, Modifier.size(15.dp), tint = tone)
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            if (into) t("history.piggyIn", "name" to (e.piggyName ?: "")) else t("history.piggyOut", "name" to (e.piggyName ?: "")),
+            fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(relativeDate(e.date, s.today), fontSize = 10.5.sp, color = cs.onSurfaceVariant)
+            Text(
+                (if (into) "+" else "") + fmt(e.amount, s.cur),
+                fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                color = tone,
+            )
         }
     }
 }

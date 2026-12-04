@@ -17,7 +17,6 @@ object NotificationHelper {
     const val CHANNEL_ID = "ledger_reminders"
     const val NOTIFICATION_ID_DAILY = 1001
     const val NOTIFICATION_ID_ALERT = 1002
-    const val NOTIFICATION_ID_STREAK = 1003
     const val EXTRA_OPEN_LOG = "EXTRA_OPEN_LOG"
 
     fun createNotificationChannel(context: Context) {
@@ -86,7 +85,7 @@ object NotificationHelper {
         alarmManager.cancel(pendingIntent)
     }
 
-    fun showDailyReminder(context: Context, streak: Int, graceRisk: Boolean) {
+    fun showDailyReminder(context: Context) {
         createNotificationChannel(context)
 
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -99,28 +98,10 @@ object NotificationHelper {
         val smallIcon = context.applicationInfo.icon.takeIf { it != 0 }
             ?: android.R.drawable.ic_dialog_info
 
-        /* When a grace day is all that's holding the run together, today is the last chance
-           to keep it — that gets its own notification rather than the ordinary reminder. */
-        val id: Int
-        val title: String
-        val body: String
-        val bigBody: String
-        if (graceRisk) {
-            id = NOTIFICATION_ID_STREAK
-            title = t("notif.graceTitle")
-            body = t("notif.graceBody", "n" to streak)
-            bigBody = t("notif.graceBodyLong", "n" to streak)
-        } else {
-            id = NOTIFICATION_ID_DAILY
-            title = t("notif.dailyTitle")
-            if (streak > 0) {
-                body = t("notif.dailyBodyStreak", "n" to streak)
-                bigBody = t("notif.dailyBodyLongStreak", "n" to streak)
-            } else {
-                body = t("notif.dailyBody")
-                bigBody = t("notif.dailyBodyLong")
-            }
-        }
+        val id = NOTIFICATION_ID_DAILY
+        val title = t("notif.dailyTitle")
+        val body = t("notif.dailyBody")
+        val bigBody = t("notif.dailyBodyLong")
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(smallIcon)

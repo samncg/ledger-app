@@ -11,6 +11,4 @@
     <string name="widget_budget_desc">Траты за период относительно месячного бюджета</string>
     <string name="widget_piggy_label">Копилка</string>
     <string name="widget_piggy_desc">Прогресс к цели вашей копилки</string>
-    <string name="widget_streak_label">Серия записей</string>
-    <string name="widget_streak_desc">Дней подряд с записями</string>
 </resources>

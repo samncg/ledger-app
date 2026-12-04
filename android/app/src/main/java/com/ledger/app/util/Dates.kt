@@ -64,11 +64,16 @@ fun groupLabel(dateStr: String, today: String): String {
 
 fun uid(): String = System.currentTimeMillis().toString() + (1000..9999).random()
 
+/** Day count of an "every N days" rule, clamped so malformed data can't stall or skip years. */
+fun ruleEvery(n: Int): Int = n.coerceIn(1, 365)
+
 /* Advance a date by a frequency — used by automations.
    Monthly rules stay anchored on `anchor`'s day-of-month (clamped per month), so a
-   rule that starts on the 31st doesn't permanently drift to the 28th after February. */
-fun advanceDate(d: LocalDate, freq: String, anchor: LocalDate = d): LocalDate = when (freq) {
+   rule that starts on the 31st doesn't permanently drift to the 28th after February.
+   "days" rules step [every] days at a time. */
+fun advanceDate(d: LocalDate, freq: String, anchor: LocalDate = d, every: Int = 1): LocalDate = when (freq) {
     "weekly" -> d.plusWeeks(1)
+    "days" -> d.plusDays(ruleEvery(every).toLong())
     "monthly" -> {
         val nextMonth = d.withDayOfMonth(1).plusMonths(1)
         nextMonth.withDayOfMonth(min(anchor.dayOfMonth, nextMonth.lengthOfMonth()))

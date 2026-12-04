@@ -31,12 +31,15 @@ import com.ledger.app.data.FirebaseManager
 import com.ledger.app.data.FirebaseSyncSerializer
 import com.ledger.app.data.FrequentEntry
 import com.ledger.app.data.Piggy
+import com.ledger.app.data.PiggyMove
 import com.ledger.app.data.Prefs
 import com.ledger.app.data.Repository
 import com.ledger.app.data.Rule
 import com.ledger.app.data.Settings
+import com.ledger.app.data.spendRules
 import com.ledger.app.data.TopUp
 import com.ledger.app.data.Travel
+import com.ledger.app.util.BillAlloc
 import com.ledger.app.util.Fx
 import com.ledger.app.data.defaultCategories
 import com.ledger.app.data.expCats
@@ -54,6 +57,9 @@ import com.ledger.app.util.monthLabel
 import com.ledger.app.util.parseDate
 import com.ledger.app.util.parseDateOrNull
 import com.ledger.app.util.relativeDate
+import com.ledger.app.util.splitSpending
+import com.ledger.app.util.spreadDates
+import com.ledger.app.util.spreadWindowFor
 import com.ledger.app.util.todayKey
 import com.ledger.app.util.uid
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +117,14 @@ data class LedgerState(
     val today: String = "",
     val topUpTotal: Double = 0.0,
     val effectiveMonthlyBudget: Double = 0.0,
+    /** Today's allowance: the budget's daily share minus today's slice of spread bills. */
     val dailyBudget: Double = 0.0,
+    /** The budget's daily share before any spread bills are set aside. */
+    val baseDailyBudget: Double = 0.0,
+    /** Today's share of spread bills (already taken out of [dailyBudget]). */
+    val reservedToday: Double = 0.0,
+    /** Spread-bill shares that fall inside the current period, past and future days alike. */
+    val reservedPeriod: Double = 0.0,
     val dayCells: List<DayCell> = emptyList(),
     val elapsedDays: Int = 0,
     val runningBalance: Double = 0.0,
@@ -119,7 +132,6 @@ data class LedgerState(
     val todayRemaining: Double = 0.0,
     val bankedSoFar: Double = 0.0,
     val bankBalance: Double = 0.0,
-    val todaySaved: Double = 0.0,
     val heroLabel: String = "",
     val heroValue: Double = 0.0,
     val piggyPct: Double = 0.0,
@@ -129,12 +141,6 @@ data class LedgerState(
     val daysOver: Int = 0,
     val projectedTotal: Double = 0.0,
     val projectedDelta: Double = 0.0,
-    val streak: Int = 0,
-    /** Consecutive days with at least one logged expense. */
-    val spendStreak: Int = 0,
-    /** Longest such run ever — the streak card's best, so past runs aren't lost. */
-    val bestStreak: Int = 0,
-    val loggedToday: Boolean = false,
     val frequentEntries: List<FrequentEntry> = emptyList(),
     /* travel mode */
     val travel: Travel = Travel(),
@@ -216,7 +222,7 @@ data class InsightsData(
 
 /* ─── History ─── */
 data class HistoryEntry(
-    val type: String, // "expense" | "topup"
+    val type: String, // "expense" | "topup" | "piggy"
     val id: String,
     val date: String,
     val amount: Double,
@@ -227,6 +233,8 @@ data class HistoryEntry(
     val tags: List<String> = emptyList(),
     val currency: String? = null,
     val foreignAmount: Double? = null,
+    /** For "piggy" entries: the piggy bank the money moved into or out of. */
+    val piggyName: String? = null,
 )
 
 data class HistoryGroup(val label: String?, val items: List<HistoryEntry>, val total: Double)
@@ -315,14 +323,14 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
     }
 
     /**
-     * v0.1.8 refreshes the liquid-glass material. The old values are stored explicitly, so
-     * changing the Kotlin defaults alone would leave updating users on the old look — this forces
-     * the new material on once (keyed on [Prefs.glassDefaultsRev]) and then never again, so later
-     * hand-tuned values are kept.
+     * Liquid-glass default refreshes. The old values are stored explicitly, so changing the
+     * Kotlin defaults alone would leave updating users on the old look — each step runs once
+     * (keyed on [Prefs.glassDefaultsRev]) and then never again, so later hand-tuned values are kept.
      */
-    private fun migrateGlassDefaults(p: Prefs): Prefs =
-        if (p.glassDefaultsRev >= 1) p
-        else p.copy(
+    private fun migrateGlassDefaults(p: Prefs): Prefs {
+        var q = p
+        /* 1 (v0.1.8): the refreshed material, forced on. */
+        if (q.glassDefaultsRev < 1) q = q.copy(
             glassBlur = 0,
             glassBarBlur = 0,
             glassBarOpacity = 0,
@@ -333,6 +341,16 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             glassChromaticAmount = 100,
             glassDefaultsRev = 1,
         )
+        /* 2: the bottom bar and bubbles get a blur and a tint, so what scrolls under them reads
+           as frosted rather than as sharp, bent text, and the dark theme no longer turns the pill
+           grey. Only values still at the old default of 0 move: a bar someone tuned stays as set. */
+        if (q.glassDefaultsRev < 2) q = q.copy(
+            glassBarBlur = if (q.glassBarBlur == 0) 12 else q.glassBarBlur,
+            glassBarOpacity = if (q.glassBarOpacity == 0) 35 else q.glassBarOpacity,
+            glassDefaultsRev = 2,
+        )
+        return q
+    }
 
     /* ─── Loading & persistence plumbing ─── */
 
@@ -374,7 +392,7 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             piggy = piggies.first(),
             piggies = piggies,
             activePiggyId = piggies.first().id,
-            recurring = d.recurring ?: emptyList(),
+            recurring = spendRules(d.recurring ?: emptyList()),
             dataCorrupt = d.corruptKeys.isNotEmpty(),
         )
         val materialized = runRecurring(s)
@@ -432,6 +450,12 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
     /** Recompute all derived values (call on resume so the date rolls over). */
     fun refresh() {
         update { it }
+        /* Post any automations that fell due while the app sat in memory — load() only runs once,
+           so without this a bill due at midnight waited for the next cold start. */
+        runRecurring(_state.value)?.let { materialized ->
+            update { materialized }
+            viewModelScope.launch { persistSliceChanges(materialized) }
+        }
         val cur = _state.value
         cur.settings?.let { settings ->
             val today = parseDate(todayKey())
@@ -462,8 +486,15 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
         val cats = s.categories.map { Cat(it.id, it.label, it.glyph, s.theme.catColors[it.id] ?: "#7c8896") }
         val topUpTotal = s.topUps.sumOf { it.amount }
         val effectiveMonthlyBudget = s.settings?.let { it.monthlyBudget + topUpTotal } ?: 0.0
-        val dailyBudget = s.settings?.let { effectiveMonthlyBudget / it.periodDays } ?: 0.0
-        val spentByDay = s.expenses.groupBy({ it.date }, { it.amount }).mapValues { (_, v) -> v.sum() }
+        val baseDaily = s.settings?.let { effectiveMonthlyBudget / it.periodDays } ?: 0.0
+        /* Spread bills don't count as their day's spending; instead each day of their window sets
+           aside a slice of them out of that day's allowance (util/Bills.kt). */
+        val split = splitSpending(s.expenses)
+        val spentByDay = split.spentByDay
+        val reservedByDay = split.reservedByDay
+        fun allowanceOn(date: String) = baseDaily - (reservedByDay[date] ?: 0.0)
+        val reservedToday = reservedByDay[today] ?: 0.0
+        val dailyBudget = baseDaily - reservedToday
 
         val (dayCells, elapsedDays, runningBalance) = if (s.settings == null) {
             Triple(emptyList<DayCell>(), 0, 0.0)
@@ -472,10 +503,10 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             val cells = (0 until s.settings.periodDays).map { i ->
                 val date = addDays(s.settings.startDate, i)
                 // A day is future if its date is after today, so a start date in the
-                // future doesn't pull a not-yet-started day into spend/pace/streak maths.
+                // future doesn't pull a not-yet-started day into spend/pace maths.
                 val isFuture = date > today
                 val spent = spentByDay[date] ?: 0.0
-                val delta = if (isFuture) 0.0 else dailyBudget - spent
+                val delta = if (isFuture) 0.0 else allowanceOn(date) - spent
                 if (!isFuture) running += delta
                 DayCell(date, spent, delta, isFuture, date == today)
             }
@@ -494,7 +525,10 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
            through today, so a spend dated inside a past month moves the balance like any other —
            and the balance no longer loses its history when the period rolls over. Leftovers use
            the CURRENT net dailyBudget (monthlyBudget + net topUps), so it always agrees with the
-           "Daily allowance" shown — no per-day topUp inflation. */
+           "Daily allowance" shown — no per-day topUp inflation.
+           A spread bill left the account in full on the day it was paid, but only its slices up to
+           today have come out of the allowances walked here — so the not-yet-allocated rest
+           ([unallocated]) is taken off the balance as well, keeping it equal to the real money. */
         val (bankedSoFar, daysCovered) = if (s.settings == null) 0.0 to 0 else {
             val earliest = s.expenses.minOfOrNull { it.date }
             val anchor = if (earliest != null && earliest < s.settings.startDate) earliest
@@ -504,7 +538,7 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             var d = parseDate(anchor)
             val end = parseDate(today)
             while (!d.isAfter(end)) {
-                val left = dailyBudget - (spentByDay[d.toString()] ?: 0.0)
+                val left = allowanceOn(d.toString()) - (spentByDay[d.toString()] ?: 0.0)
                 // Overspends either drain the bank balance (bank the negative leftover)
                 // or come out of the total budget (bank only the positive leftover),
                 // controlled by prefs.overspendFromBalance.
@@ -514,21 +548,31 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             }
             banked to days
         }
+        val unallocated = if (s.settings == null) 0.0 else {
+            val earliest = s.expenses.minOfOrNull { it.date }
+            val anchor = if (earliest != null && earliest < s.settings.startDate) earliest
+            else s.settings.startDate
+            val paid = s.expenses.filter { it.spreadDates() != null && it.date <= today }.sumOf { it.amount }
+            val allocated = reservedByDay.entries.filter { (d, _) -> d in anchor..today }.sumOf { it.value }
+            paid - allocated
+        }
         val bankBalance =
-            s.balance.start - daysCovered * dailyBudget - topUpTotal + bankedSoFar
-        val todaySaved = max(0.0, todayRemaining)
+            s.balance.start - daysCovered * baseDaily - topUpTotal + bankedSoFar - unallocated
         val activePiggy = s.piggies.find { it.id == s.activePiggyId } ?: s.piggies.firstOrNull() ?: Piggy()
         val piggyPct = if (activePiggy.target > 0) min(100.0, activePiggy.saved / activePiggy.target * 100) else 0.0
         val heroLabel = if (heroMode == "balance") t("hero.labelBalance") else t("hero.labelAvailable")
         val heroValue = if (heroMode == "balance") bankBalance else todayRemaining
-        val periodSpent = dayCells.filter { !it.isFuture }.sumOf { it.spent }
+        /* The period's spend counts every spread-bill slice inside it, future days included —
+           that money is already committed — on top of what has actually been spent so far. */
+        val reservedPeriod = dayCells.sumOf { reservedByDay[it.date] ?: 0.0 }
+        val periodSpent = dayCells.filter { !it.isFuture }.sumOf { it.spent } + reservedPeriod
         val budgetPctFull =
             if (effectiveMonthlyBudget > 0) min(100.0, periodSpent / effectiveMonthlyBudget * 100) else 0.0
 
         val avgDailySpend = if (s.settings != null && elapsedDays > 0)
             dayCells.filter { !it.isFuture }.sumOf { it.spent } / elapsedDays else 0.0
         val daysOver = dayCells.count { !it.isFuture && it.delta < 0 }
-        val projectedTotal = s.settings?.let { avgDailySpend * it.periodDays } ?: 0.0
+        val projectedTotal = s.settings?.let { avgDailySpend * it.periodDays + reservedPeriod } ?: 0.0
         val projectedDelta = s.settings?.let { effectiveMonthlyBudget - projectedTotal } ?: 0.0
 
         /* Frequent / smart quick-log suggestions */
@@ -545,52 +589,6 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
         /* History-aware category memory for the log form's auto-pick. */
         val catMemory = buildCategoryMemory(s.expenses)
 
-        val streak = if (s.settings == null) 0 else {
-            var c = 0
-            for (cell in dayCells.filter { !it.isFuture }.asReversed()) {
-                if (cell.delta >= 0) c++ else break
-            }
-            c
-        }
-
-        /* Daily spend streak — consecutive days with at least one logged expense.
-           `spendStreak` stays alive until a whole day is missed (today not being logged
-           yet doesn't break it); `bestStreak` is the longest run ever. */
-        val spendDays = s.expenses.map { it.date }.toHashSet()
-        val loggedToday = today in spendDays
-        /* A grace day forgives missed days inside a run — `grace` is the total number
-           of skipped days tolerated in one streak, so a 2-day gap needs grace 2. */
-        val grace = s.prefs.streakGrace.coerceAtLeast(0)
-        var spendStreak = 0
-        var cursor = if (loggedToday) today else addDays(today, -1)
-        var misses = 0
-        while (true) {
-            if (cursor in spendDays) {
-                spendStreak++
-                cursor = addDays(cursor, -1)
-            } else if (misses < grace) {
-                misses++
-                cursor = addDays(cursor, -1)
-            } else break
-        }
-        var bestStreak = 0
-        for (day in spendDays) {
-            if (addDays(day, 1) in spendDays) continue // only measure from the end of a run
-            var n = 0
-            var cur = day
-            var m = 0
-            while (true) {
-                if (cur in spendDays) {
-                    n++
-                    cur = addDays(cur, -1)
-                } else if (m < grace) {
-                    m++
-                    cur = addDays(cur, -1)
-                } else break
-            }
-            if (n > bestStreak) bestStreak = n
-        }
-
         /* Travel mode — the trip page lists entries tagged "travel" since the trip
            started. `amount` is always the home-currency figure; `foreignAmount` is
            display-only, so budgets and statistics need no special casing. */
@@ -606,13 +604,13 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
         return s.copy(
             cats = cats, cur = cur, balancesOn = balancesOn, heroMode = heroMode, today = today,
             topUpTotal = topUpTotal, effectiveMonthlyBudget = effectiveMonthlyBudget, dailyBudget = dailyBudget,
+            baseDailyBudget = baseDaily, reservedToday = reservedToday, reservedPeriod = reservedPeriod,
             dayCells = dayCells, elapsedDays = elapsedDays, runningBalance = runningBalance,
             todaySpent = todaySpent, todayRemaining = todayRemaining, bankedSoFar = bankedSoFar,
-            bankBalance = bankBalance, todaySaved = todaySaved, heroLabel = heroLabel, heroValue = heroValue,
+            bankBalance = bankBalance, heroLabel = heroLabel, heroValue = heroValue,
             piggyPct = piggyPct,
             periodSpent = periodSpent, budgetPctFull = budgetPctFull, avgDailySpend = avgDailySpend,
             daysOver = daysOver, projectedTotal = projectedTotal, projectedDelta = projectedDelta,
-            streak = streak, spendStreak = spendStreak, bestStreak = bestStreak, loggedToday = loggedToday,
             travel = travel, travelActive = travelActive, travelRate = travelRate, travelList = travelList,
             frequentEntries = frequentEntries, catMemory = catMemory,
         )
@@ -641,9 +639,13 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             ovExp.isEmpty() -> 1L
             else -> max(1L, dayDiff(ovExp.minOf { it.date }, effEnd) + 1)
         }
-        val rangeBudget = s.dailyBudget * rangeDays
+        /* Bills count as spending on the day they were paid here, so the range budget is the plain
+           daily share — taking their slices out of it as well would count them twice. */
+        val rangeBudget = s.baseDailyBudget * rangeDays
         val budgetPct = if (rangeBudget > 0) totalSpent / rangeBudget * 100 else 0.0
-        val avgPerDay = totalSpent / rangeDays
+        /* Spread bills are one-off payments spread over many days, not day-to-day spending, so they
+           stay out of the per-day average (they still count in the range's total). */
+        val avgPerDay = ovExp.filter { it.spreadDates() == null }.sumOf { it.amount } / rangeDays
         val topCategory = s.cats.filter { (totals[it.id] ?: 0.0) > 0 }.maxByOrNull { totals[it.id] ?: 0.0 }
         val rangeLabel = when (range) {
             "period" -> t("card.breakdown.rangeLabelPeriod"); "week" -> t("card.breakdown.rangeLabelWeek")
@@ -782,6 +784,15 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
                 list.add(HistoryEntry("topup", t.id, t.date, t.amount, t.note))
                 toppedTotal += t.amount
             }
+            /* Piggy bank moves, only while the balance system (and so the piggy card) is on. */
+            if (s.balancesOn) {
+                for (p in s.piggies) for (mv in p.log) {
+                    if (q != null && !(p.name.lowercase().contains(q) || "piggy bank".contains(q))) continue
+                    if (hasFrom && mv.date < dateFrom) continue
+                    if (hasTo && mv.date > dateTo) continue
+                    list.add(HistoryEntry("piggy", "${p.id}-${mv.id}", mv.date, mv.amount, "", piggyName = p.name))
+                }
+            }
         }
 
         val sorted = when (sort) {
@@ -807,7 +818,7 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             order.map { label ->
                 val items = byLabel.getValue(label)
                 var total = 0.0
-                for (e in items) if (e.type != "topup") total += e.amount
+                for (e in items) if (e.type == "expense") total += e.amount
                 HistoryGroup(label, items, total)
             }
         }
@@ -825,7 +836,7 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
         val last = r.last
         if (last != null) {
             val lastDate = parseDateOrNull(last) ?: return today
-            return todayKey(advanceDate(lastDate, r.freq, parseDateOrNull(r.start) ?: lastDate))
+            return todayKey(advanceDate(lastDate, r.freq, parseDateOrNull(r.start) ?: lastDate, r.every))
         }
         return parseDateOrNull(r.start)?.let { todayKey(it) } ?: today
     }
@@ -834,11 +845,9 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
     private fun runRecurring(s: LedgerState, rules: List<Rule> = s.recurring): LedgerState? {
         val today = todayKey()
         val ex = s.expenses.toMutableList()
-        val tu = s.topUps.toMutableList()
-        var start = s.balance.start
         var changed = false
         val next = rules.map { r ->
-            if (!r.active) return@map r
+            if (!r.active || r.type != "expense") return@map r
             val from = ruleCursor(r, today)
             val cursor = parseDateOrNull(from) ?: return@map r
             val end = parseDate(today)
@@ -847,33 +856,29 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             val occ = mutableListOf<String>()
             var cur = cursor
             while (!cur.isAfter(end)) {
-                occ.add(todayKey(cur)); cur = advanceDate(cur, r.freq, step)
+                occ.add(todayKey(cur)); cur = advanceDate(cur, r.freq, step, r.every)
             }
+            val cat = r.category.ifEmpty { "other" }
             for (day in occ) {
-                when (r.type) {
-                    "expense" -> {
-                        val cat = r.category.ifEmpty { "other" }
-                        ex.add(
-                            Expense(
-                                uid(),
-                                day,
-                                r.amount,
-                                listOf(cat),
-                                cat,
-                                if (r.note.isNotEmpty()) "${r.note} (auto)" else ""
-                            )
-                        )
-                    }
-
-                    "budget" -> tu.add(TopUp(uid(), r.amount, day, if (r.note.isNotEmpty()) "${r.note} (auto)" else ""))
-                    else -> start += r.amount
-                }
+                val window = spreadWindowFor(r.alloc, parseDate(day), r.freq, step, r.every)
+                ex.add(
+                    Expense(
+                        uid(),
+                        day,
+                        r.amount,
+                        listOf(cat),
+                        cat,
+                        if (r.note.isNotEmpty()) "${r.note} (auto)" else "",
+                        spreadFrom = window?.first,
+                        spreadTo = window?.second,
+                    )
+                )
             }
             changed = true
             r.copy(last = occ.last())
         }
         if (!changed) return null
-        return s.copy(expenses = ex, topUps = tu, balance = s.balance.copy(start = start), recurring = next)
+        return s.copy(expenses = ex, recurring = next)
     }
 
     fun runRecurringNow() {
@@ -883,7 +888,15 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
         showToast(t("toast.automatedEntriesAdded"), "success")
     }
 
-    fun addAutomation(type: String, amountStr: String, catId: String, freq: String, start: String, note: String) {
+    fun addAutomation(
+        amountStr: String,
+        catId: String,
+        freq: String,
+        start: String,
+        note: String,
+        alloc: String = BillAlloc.DAY,
+        everyStr: String = "",
+    ) {
         val v = amountStr.toDoubleOrNull() ?: return
         if (v <= 0) {
             showToast(t("toast.invalidAmount"), "error"); return
@@ -891,16 +904,22 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
         if (start.isEmpty()) {
             showToast(t("toast.pickStartDate"), "error"); return
         }
+        val every = everyStr.trim().toIntOrNull()
+        if (freq == "days" && (every == null || every !in 1..365)) {
+            showToast(t("toast.invalidEveryDays"), "error"); return
+        }
         val rule = Rule(
             uid(),
-            type,
+            "expense",
             v,
-            if (type == "expense") catId else "",
+            catId,
             note.trim(),
             freq,
             start.ifEmpty { _state.value.today },
             null,
-            true
+            true,
+            if (alloc in BillAlloc.all) alloc else BillAlloc.DAY,
+            if (freq == "days") every ?: 1 else 1,
         )
         val next = _state.value.recurring + rule
         update { it.copy(recurring = next) }
@@ -926,9 +945,23 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
         })
     }
 
+    /**
+     * Pause or resume a rule. Resuming skips the payments that fell due while it was paused:
+     * they are marked as done, so only a payment due today (or later) is posted.
+     */
     fun toggleAutomation(id: String) {
         val r = _state.value.recurring.find { it.id == id } ?: return
-        val nextRule = r.copy(active = !r.active)
+        val today = _state.value.today
+        var nextRule = r.copy(active = !r.active)
+        if (nextRule.active) {
+            var last = r.last
+            var d = ruleCursor(r, today)
+            while (d < today) {
+                last = d
+                d = ruleCursor(r.copy(last = d), today)
+            }
+            nextRule = nextRule.copy(last = last)
+        }
         val next = _state.value.recurring.map { if (it.id == id) nextRule else it }
         update { it.copy(recurring = next) }
         viewModelScope.launch { repo.saveRecurring(next) }
@@ -1131,26 +1164,56 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
         )
     }
 
-    fun depositPiggy(id: String, amountStr: String) {
+    /** A piggy bank with one more move on its log (amount > 0 in, < 0 out). */
+    private fun Piggy.withMove(amount: Double): Piggy =
+        copy(log = log + PiggyMove(uid(), todayKey(), amount))
+
+    /** Returns true when the deposit went through, so the card can close its amount row. */
+    fun depositPiggy(id: String, amountStr: String): Boolean {
         val s = _state.value
-        val v = amountStr.toDoubleOrNull() ?: return
-        if (v <= 0) {
-            showToast(t("toast.invalidAmount"), "error"); return
+        val v = amountStr.toDoubleOrNull()
+        if (v == null || v <= 0) {
+            showToast(t("toast.invalidAmount"), "error"); return false
         }
         if (v > s.bankBalance) {
-            showToast(t("toast.notEnoughForAdd", "amount" to fmt(s.bankBalance, s.cur)), "error"); return
+            showToast(t("toast.notEnoughForAdd", "amount" to fmt(s.bankBalance, s.cur)), "error"); return false
         }
         val targetPiggy = s.piggies.find { it.id == id } ?: s.activePiggy
         val prev = targetPiggy.saved
         val saved = prev + v
         val balance = s.balance.copy(start = s.balance.start - v)
-        val next = s.piggies.map { if (it.id == targetPiggy.id) it.copy(saved = saved) else it }
+        val next = s.piggies.map { if (it.id == targetPiggy.id) it.copy(saved = saved).withMove(v) else it }
         update { it.copy(balance = balance, piggies = next) }
         viewModelScope.launch { repo.saveBalance(balance); repo.savePiggies(next) }
         showToast(t("toast.addedToPiggy", "amount" to fmt(v, s.cur), "name" to targetPiggy.name), "success")
         if (targetPiggy.target > 0 && prev < targetPiggy.target && saved >= targetPiggy.target) {
             showToast(t("toast.goalComplete", "name" to targetPiggy.name), "success")
         }
+        return true
+    }
+
+    /** Take part of a piggy bank back into the bank balance. */
+    fun withdrawPiggy(id: String, amountStr: String): Boolean {
+        val s = _state.value
+        val v = amountStr.toDoubleOrNull()
+        if (v == null || v <= 0) {
+            showToast(t("toast.invalidAmount"), "error"); return false
+        }
+        val targetPiggy = s.piggies.find { it.id == id } ?: s.activePiggy
+        if (v > targetPiggy.saved + 1e-9) {
+            showToast(
+                t("toast.piggyNotEnough", "name" to targetPiggy.name, "amount" to fmt(targetPiggy.saved, s.cur)),
+                "error",
+            ); return false
+        }
+        val balance = s.balance.copy(start = s.balance.start + v)
+        val next = s.piggies.map {
+            if (it.id == targetPiggy.id) it.copy(saved = (it.saved - v).coerceAtLeast(0.0)).withMove(-v) else it
+        }
+        update { it.copy(balance = balance, piggies = next) }
+        viewModelScope.launch { repo.saveBalance(balance); repo.savePiggies(next) }
+        showToast(t("toast.piggyWithdrew", "name" to targetPiggy.name, "amount" to fmt(v, s.cur)), "success")
+        return true
     }
 
     fun breakPiggy(id: String) {
@@ -1163,19 +1226,23 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             title = t("confirm.breakPiggyTitle", "name" to targetPiggy.name),
             msg = t("confirm.breakPiggyMsg", "amount" to fmt(targetPiggy.saved, s.cur)),
             onConfirm = {
-                val balance = s.balance.copy(start = s.balance.start + targetPiggy.saved)
-                val next = s.piggies.map { if (it.id == targetPiggy.id) it.copy(saved = 0.0) else it }
-                update { it.copy(balance = balance, piggies = next) }
-                viewModelScope.launch { repo.saveBalance(balance); repo.savePiggies(next) }
+                /* Read the state as it is now, not when the dialog opened: an automation may
+                   have changed the balance in between. */
+                val now = _state.value
+                val amt = now.piggies.find { it.id == targetPiggy.id }?.saved ?: 0.0
                 dismissConfirm()
-                showToast(
-                    t(
-                        "toast.piggyBroken",
-                        "name" to targetPiggy.name,
-                        "amount" to fmt(targetPiggy.saved, s.cur)
-                    ),
-                    "success"
-                )
+                if (amt > 0) {
+                    val balance = now.balance.copy(start = now.balance.start + amt)
+                    val next = now.piggies.map {
+                        if (it.id == targetPiggy.id) it.copy(saved = 0.0).withMove(-amt) else it
+                    }
+                    update { it.copy(balance = balance, piggies = next) }
+                    viewModelScope.launch { repo.saveBalance(balance); repo.savePiggies(next) }
+                    showToast(
+                        t("toast.piggyBroken", "name" to targetPiggy.name, "amount" to fmt(amt, now.cur)),
+                        "success"
+                    )
+                }
             },
             onCancel = { dismissConfirm() },
         )
@@ -1194,14 +1261,18 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
                 "amount" to fmt(targetPiggy.saved, s.cur)
             ) else t("confirm.deletePiggy", "name" to targetPiggy.name),
             onConfirm = {
+                val now = _state.value
+                val amt = now.piggies.find { it.id == id }?.saved ?: 0.0
                 val balance =
-                    if (targetPiggy.saved > 0) s.balance.copy(start = s.balance.start + targetPiggy.saved) else s.balance
-                val next = s.piggies.filter { it.id != id }
-                val newActiveId = if (s.activePiggyId == id) next.first().id else s.activePiggyId
-                update { it.copy(balance = balance, piggies = next, activePiggyId = newActiveId) }
-                viewModelScope.launch { repo.saveBalance(balance); repo.savePiggies(next) }
+                    if (amt > 0) now.balance.copy(start = now.balance.start + amt) else now.balance
+                val next = now.piggies.filter { it.id != id }
                 dismissConfirm()
-                showToast(t("toast.piggyDeleted", "name" to targetPiggy.name), "success")
+                if (next.isNotEmpty()) {
+                    val newActiveId = if (now.activePiggyId == id) next.first().id else now.activePiggyId
+                    update { it.copy(balance = balance, piggies = next, activePiggyId = newActiveId) }
+                    viewModelScope.launch { repo.saveBalance(balance); repo.savePiggies(next) }
+                    showToast(t("toast.piggyDeleted", "name" to targetPiggy.name), "success")
+                }
             },
             onCancel = { dismissConfirm() },
         )
@@ -1285,15 +1356,22 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             else {
                 val abroad = cur.currency != null && cur.foreignAmount != null
                 val v = if (abroad && s.travelRate > 0) raw * s.travelRate else raw
+                val newDate = entryDate.ifEmpty { s.today }
+                /* Moving a spread bill to another day moves its window with it. */
+                val shift = if (cur.spreadDates() != null && newDate != cur.date)
+                    runCatching { dayDiff(cur.date, newDate).toInt() }.getOrNull()
+                else null
                 cur.copy(
                     amount = v,
                     categories = listOf(cat),
                     category = cat,
                     note = note.trim(),
-                    date = entryDate.ifEmpty { s.today },
+                    date = newDate,
                     receipt = receipt,
                     tags = cleanTags(tags),
                     foreignAmount = if (abroad) raw else cur.foreignAmount,
+                    spreadFrom = if (shift != null) addDays(cur.spreadFrom!!, shift) else cur.spreadFrom,
+                    spreadTo = if (shift != null) addDays(cur.spreadTo!!, shift) else cur.spreadTo,
                 )
             }
         }
@@ -1331,7 +1409,8 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
     fun duplicateExpense(id: String) {
         val s = _state.value
         val e = s.expenses.find { it.id == id } ?: return
-        val entry = e.copy(id = uid(), date = s.today)
+        /* A copy is a plain one-day entry: the spread window belonged to the original bill. */
+        val entry = e.copy(id = uid(), date = s.today, spreadFrom = null, spreadTo = null)
         val next = s.expenses + entry
         update { it.copy(expenses = next) }
         viewModelScope.launch { repo.saveExpenses(next) }
@@ -1674,8 +1753,13 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
         val biggestDelta = biggestCatId?.let { (thisByCat[it] ?: 0.0) - (lastByCat[it] ?: 0.0) } ?: 0.0
         val biggestLabel = biggestCatId?.let { id -> s.cats.find { it.id == id }?.label ?: id }
 
-        val avgPerDay = if (daysElapsed > 0) thisMonth / daysElapsed else 0.0
-        val byDay = thisExp.groupBy { it.date }.mapValues { (_, v) -> v.sumOf { it.amount } }
+        /* Spread bills are paid once, not every day: they stay in the month's totals, but the
+           daily average, the month-end projection and best/worst day use day-to-day spending
+           only, with the bills added back to the projection once rather than per day. */
+        val (bills, everyday) = thisExp.partition { it.spreadDates() != null }
+        val billsThisMonth = bills.sumOf { it.amount }
+        val avgPerDay = if (daysElapsed > 0) everyday.sumOf { it.amount } / daysElapsed else 0.0
+        val byDay = everyday.groupBy { it.date }.mapValues { (_, v) -> v.sumOf { it.amount } }
 
         return InsightsData(
             thisMonth = thisMonth,
@@ -1685,7 +1769,7 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             biggestCategoryDelta = biggestDelta,
             avgPerDay = avgPerDay,
             daysElapsed = daysElapsed,
-            projected = avgPerDay * daysTotal,
+            projected = avgPerDay * daysTotal + billsThisMonth,
             monthlyBudget = s.effectiveMonthlyBudget,
             bestDay = byDay.minByOrNull { it.value }?.toPair(),
             worstDay = byDay.maxByOrNull { it.value }?.toPair(),
@@ -1693,9 +1777,7 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
     }
 
     fun testReminderNotification(context: android.content.Context) {
-        /* Preview the ordinary reminder (with the real streak); the grace-period variant is
-           reserved for the day it actually applies. */
-        NotificationHelper.showDailyReminder(context, _state.value.spendStreak, false)
+        NotificationHelper.showDailyReminder(context)
         showToast(t("toast.testNotificationSent"), "success")
     }
 
@@ -1865,7 +1947,7 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
         var recurring = s.recurring
         obj["recurring"]?.let { el ->
             if (el is JsonArray) recurring =
-                runCatching { json.decodeFromJsonElement<List<Rule>>(el) }.getOrNull() ?: s.recurring
+                runCatching { json.decodeFromJsonElement<List<Rule>>(el) }.getOrNull()?.let(::spendRules) ?: s.recurring
         }
 
         /* Prefs merge — imported keys win, missing keys keep current values. */
@@ -1928,7 +2010,6 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
                                 p.glassChromaticAmount else prefs.glassChromaticAmount,
                             glassInnerOpacity = if (el.containsKey("glassInnerOpacity")) p.glassInnerOpacity
                             else prefs.glassInnerOpacity,
-                            streakGrace = if (el.containsKey("streakGrace")) p.streakGrace else prefs.streakGrace,
                             edgeBlur = if (el.containsKey("edgeBlur")) p.edgeBlur else prefs.edgeBlur,
                             lang = if (el.containsKey("lang")) p.lang else prefs.lang,
                             widgetDark = if (el.containsKey("widgetDark")) p.widgetDark else prefs.widgetDark,
@@ -2106,7 +2187,7 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
                 s = s.copy(piggies = it, piggy = it.first(), activePiggyId = activeId)
                 repo.savePiggies(it)
             }
-            parsed.recurring?.let {
+            parsed.recurring?.let(::spendRules)?.let {
                 s = s.copy(recurring = it)
                 repo.saveRecurring(it)
             }

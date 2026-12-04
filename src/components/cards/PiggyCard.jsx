@@ -4,7 +4,8 @@ import { PIGGY_GIF } from '../../lib/constants';
 import { playPiggySound } from '../../lib/sound';
 import { t } from '../../lib/i18n';
 
-/* Piggy bank — multiple savings goals with customizable picture, sounds, and names */
+/* Piggy bank — multiple savings goals with customizable picture, sounds, and names.
+   Money moves in from the bank balance and back out, in part (withdraw) or all at once (break). */
 export default function PiggyCard({
   piggies = [],
   activePiggyId,
@@ -13,6 +14,7 @@ export default function PiggyCard({
   renamePiggy,
   savePiggyTarget,
   depositPiggy,
+  withdrawPiggy,
   breakPiggy,
   deletePiggy,
   updatePiggyTexture,
@@ -39,6 +41,12 @@ export default function PiggyCard({
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [addAmount, setAddAmount] = useState('');
+  /* Which way the amount row moves money: 'in' deposits, 'out' withdraws. */
+  const [moveDir, setMoveDir] = useState('in');
+  const openMove = dir => {
+    if (isAddOpen && moveDir === dir) { setIsAddOpen(false); return; }
+    setMoveDir(dir); setIsAddOpen(true);
+  };
 
   const [showSettings, setShowSettings] = useState(false);
 
@@ -91,7 +99,8 @@ export default function PiggyCard({
       if (showToast) showToast(t('card.piggy.invalidAmount'), 'error');
       return;
     }
-    depositPiggy(activeId, val);
+    const ok = moveDir === 'out' ? withdrawPiggy(activeId, val) : depositPiggy(activeId, val);
+    if (ok === false) return;
     setAddAmount('');
     setIsAddOpen(false);
   };
@@ -302,8 +311,11 @@ export default function PiggyCard({
             </div>
 
             <div className="piggy-actions" style={{ marginTop: 10 }}>
-              <button className="btn btn-secondary btn-sm" onClick={() => setIsAddOpen(o => !o)}>
+              <button className="btn btn-secondary btn-sm" onClick={() => openMove('in')}>
                 <I.Plus /> {t('card.piggy.addFunds')}
+              </button>
+              <button className="btn btn-ghost btn-sm" onClick={() => openMove('out')} disabled={saved <= 0}>
+                {t('card.piggy.withdraw')}
               </button>
               <button className="btn btn-ghost btn-sm" onClick={() => breakPiggy(activeId)} disabled={saved <= 0}>
                 {t('card.piggy.break')}
@@ -316,13 +328,13 @@ export default function PiggyCard({
                   className="input mono"
                   type="number"
                   inputMode="decimal"
-                  placeholder="20"
+                  placeholder={moveDir === 'out' ? String(Math.min(20, saved)) : '20'}
                   value={addAmount}
                   onChange={e => setAddAmount(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleDeposit()}
                   autoFocus
                 />
-                <button className="btn btn-sm" onClick={handleDeposit}>{t('card.piggy.deposit')}</button>
+                <button className="btn btn-sm" onClick={handleDeposit}>{moveDir === 'out' ? t('card.piggy.withdraw') : t('card.piggy.deposit')}</button>
                 <button className="btn btn-ghost btn-sm" onClick={() => setIsAddOpen(false)}><I.Close /></button>
               </div>
             )}

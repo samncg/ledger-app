@@ -73,6 +73,8 @@ fun PiggyCard(vm: LedgerViewModel, s: LedgerState) {
     var goalDraft by remember { mutableStateOf("") }
 
     var addOpen by remember { mutableStateOf(false) }
+    /* Which way the amount row moves money: deposit (true) or withdraw (false). */
+    var moveIn by remember { mutableStateOf(true) }
     var piggyAmount by remember { mutableStateOf("") }
 
     var showCustomize by remember { mutableStateOf(false) }
@@ -80,6 +82,10 @@ fun PiggyCard(vm: LedgerViewModel, s: LedgerState) {
     val saved = activePiggy.saved
     val target = activePiggy.target
     val pct = if (target > 0) min(100.0, saved / target * 100) else 0.0
+    val submitMove = {
+        val ok = if (moveIn) vm.depositPiggy(activeId, piggyAmount) else vm.withdrawPiggy(activeId, piggyAmount)
+        if (ok) { piggyAmount = ""; addOpen = false }
+    }
 
     CardContainer(
         title = t("card.piggy.title"),
@@ -406,11 +412,11 @@ fun PiggyCard(vm: LedgerViewModel, s: LedgerState) {
                             numeric = true,
                             placeholder = "20",
                             modifier = Modifier.weight(1f),
-                            onDone = { vm.depositPiggy(activeId, piggyAmount); piggyAmount = ""; addOpen = false },
+                            onDone = { submitMove() },
                         )
                         Btn(
-                            t("card.piggy.add"),
-                            onClick = { vm.depositPiggy(activeId, piggyAmount); piggyAmount = ""; addOpen = false },
+                            if (moveIn) t("card.piggy.add") else t("card.piggy.withdraw"),
+                            onClick = { submitMove() },
                             small = true
                         )
                         Btn(
@@ -425,10 +431,17 @@ fun PiggyCard(vm: LedgerViewModel, s: LedgerState) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Btn(
                             t("card.piggy.add"),
-                            onClick = { addOpen = true },
+                            onClick = { moveIn = true; addOpen = true },
                             variant = "secondary",
                             small = true,
                             icon = Icons.Outlined.Add
+                        )
+                        Btn(
+                            t("card.piggy.withdraw"),
+                            onClick = { moveIn = false; addOpen = true },
+                            variant = "ghost",
+                            small = true,
+                            enabled = saved > 0
                         )
                         Btn(
                             t("card.piggy.break"),

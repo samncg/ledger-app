@@ -38,9 +38,11 @@ try {
   dom.window.localStorage.setItem('ledger-catbudgets', JSON.stringify({ food: 200 }));
 
   const seeded = render();
-  for (const needle of ['Log a spend', 'Category breakdown', 'Spending trend', 'History', 'Automations', 'Piggy bank', 'Data &amp; backup', 'Available today', 'Streak']) {
+  for (const needle of ['Log a spend', 'Category breakdown', 'Spending trend', 'History', 'Automations', 'Piggy bank', 'Data &amp; backup', 'Available today']) {
     if (!seeded.includes(needle)) throw new Error('dashboard missing: ' + needle);
   }
+  // The streak system was removed; nothing on the dashboard should mention it any more.
+  if (/streak/i.test(seeded)) throw new Error('dashboard still mentions a streak');
   console.log('OK seeded render:', seeded.length, 'chars, all cards present');
 
   // Balance mode OFF (piggy hidden, top-up labels switch).

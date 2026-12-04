@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Wallet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,21 +45,25 @@ import com.ledger.app.ui.components.EmptyState
 import com.ledger.app.ui.components.SelectField
 import com.ledger.app.ui.components.DateField
 import com.ledger.app.ui.t
+import com.ledger.app.data.Rule
+import com.ledger.app.util.BillAlloc
+import com.ledger.app.util.ruleEvery
 import com.ledger.app.util.fmt
 import com.ledger.app.util.relativeDate
 
-/* Automations — recurring entries (spending, top-ups, balance) */
+/* Automations — recurring spending such as rent, subscriptions and phone plans */
 @Composable
 fun AutoCard(vm: LedgerViewModel, s: LedgerState) {
     val cs = MaterialTheme.colorScheme
-    var autoType by remember { mutableStateOf("expense") }
     var autoAmount by remember { mutableStateOf("") }
     /* Defaults to the first category that actually exists: a hard-coded "food" would point at a
        category the user is free to delete, and the new rule would then reference a missing id. */
     var autoCat by remember { mutableStateOf(s.cats.firstOrNull()?.id ?: "food") }
     var autoFreq by remember { mutableStateOf("monthly") }
+    var autoEvery by remember { mutableStateOf("30") }
     var autoStart by remember { mutableStateOf(s.today) }
     var autoNote by remember { mutableStateOf("") }
+    var autoAlloc by remember { mutableStateOf(BillAlloc.DAY) }
 
     CardContainer(
         title = t("card.auto.title"),
@@ -82,14 +85,6 @@ fun AutoCard(vm: LedgerViewModel, s: LedgerState) {
         } else null,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SelectField(
-                value = autoType, modifier = Modifier.weight(1f),
-                options = listOf(
-                    "expense" to t("card.auto.spending"),
-                    "budget" to t("card.auto.topUpBudget"),
-                ) + if (s.balancesOn) listOf("balance" to t("card.auto.topUpBalance")) else emptyList(),
-                onChange = { autoType = it },
-            )
             AppTextField(
                 value = autoAmount,
                 onChange = { autoAmount = it },
@@ -98,23 +93,39 @@ fun AutoCard(vm: LedgerViewModel, s: LedgerState) {
                 mono = true,
                 numeric = true
             )
+            SelectField(
+                value = autoCat, modifier = Modifier.weight(1f),
+                options = s.cats.map { it.id to "${it.glyph} ${it.label}" },
+                onChange = { autoCat = it },
+            )
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (autoType == "expense") {
-                SelectField(
-                    value = autoCat, modifier = Modifier.weight(1f),
-                    options = s.cats.map { it.id to "${it.glyph} ${it.label}" },
-                    onChange = { autoCat = it },
-                )
-            }
             SelectField(
                 value = autoFreq, modifier = Modifier.weight(1f),
                 options = FREQ_OPTIONS.map { (k, _) -> k to autoFreqLabel(k) },
                 onChange = { autoFreq = it },
             )
+            /* "Every N days": the N, e.g. 28 or 30 for a prepaid phone plan. */
+            if (autoFreq == "days") {
+                AppTextField(
+                    value = autoEvery,
+                    onChange = { v -> autoEvery = v.filter { it.isDigit() }.take(3) },
+                    modifier = Modifier.weight(0.6f),
+                    placeholder = t("card.auto.daysPlaceholder"),
+                    mono = true,
+                    numeric = true,
+                )
+            }
             DateField(value = autoStart, onChange = { autoStart = it }, modifier = Modifier.weight(1f))
         }
+        /* How a bill counts: all on its day, or spread over the days it pays for. */
+        Spacer(Modifier.height(8.dp))
+        SelectField(
+            value = autoAlloc, modifier = Modifier.fillMaxWidth(),
+            options = BillAlloc.all.map { it to allocLabel(it) },
+            onChange = { autoAlloc = it },
+        )
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppTextField(
@@ -126,8 +137,8 @@ fun AutoCard(vm: LedgerViewModel, s: LedgerState) {
             Btn(
                 t("card.auto.add"),
                 onClick = {
-                    vm.addAutomation(autoType, autoAmount, autoCat, autoFreq, autoStart, autoNote); autoAmount =
-                    ""; autoNote = ""
+                    vm.addAutomation(autoAmount, autoCat, autoFreq, autoStart, autoNote, autoAlloc, autoEvery)
+                    autoAmount = ""; autoNote = ""
                 },
                 icon = Icons.Outlined.Add
             )
@@ -146,24 +157,12 @@ fun AutoCard(vm: LedgerViewModel, s: LedgerState) {
                             .background(cs.surfaceVariant.copy(alpha = if (r.active) 1f else 0.5f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            when {
-                                r.type == "expense" -> cat?.glyph ?: "◌"
-                                r.type == "budget" -> if (s.balancesOn) "⇄" else "⚡"
-                                else -> "+"
-                            },
-                            fontSize = 13.sp,
-                        )
+                        Text(cat?.glyph ?: "◌", fontSize = 13.sp)
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "${autoFreqLabel(r.freq)} · ${fmt(r.amount, s.cur)} " +
-                                    when (r.type) {
-                                        "expense" -> "· ${cat?.label ?: r.category}"
-                                        "budget" -> t("card.auto.toBudget")
-                                        else -> t("card.auto.toBalance")
-                                    },
+                            "${ruleFreqLabel(r)} · ${fmt(r.amount, s.cur)} · ${cat?.label ?: r.category}",
                             fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
@@ -177,7 +176,8 @@ fun AutoCard(vm: LedgerViewModel, s: LedgerState) {
                             )
                         }
                         Text(
-                            t("card.auto.started", "date" to relativeDate(r.start, s.today), "next" to vm.nextRun(r)),
+                            t("card.auto.started", "date" to relativeDate(r.start, s.today), "next" to vm.nextRun(r)) +
+                                    (allocTag(r.alloc)?.let { " · $it" } ?: ""),
                             fontSize = 10.5.sp, color = cs.onSurfaceVariant,
                         )
                     }
@@ -205,10 +205,28 @@ fun AutoCard(vm: LedgerViewModel, s: LedgerState) {
     }
 }
 
+private fun allocLabel(alloc: String): String = when (alloc) {
+    BillAlloc.MONTH -> t("card.auto.allocMonth")
+    BillAlloc.SPREAD -> t("card.auto.allocSpread")
+    else -> t("card.auto.allocDay")
+}
+
+/** Short tag for a rule row; a plain on-the-day bill needs none. */
+private fun allocTag(alloc: String): String? = when (alloc) {
+    BillAlloc.MONTH -> t("card.auto.allocMonthTag")
+    BillAlloc.SPREAD -> t("card.auto.allocSpreadTag")
+    else -> null
+}
+
 /* FREQ_OPTIONS lives outside this card, so its labels are mapped to card keys here. */
 private fun autoFreqLabel(id: String): String = when (id) {
     "daily" -> t("card.auto.freqDaily")
     "weekly" -> t("card.auto.freqWeekly")
     "monthly" -> t("card.auto.freqMonthly")
+    "days" -> t("card.auto.freqDays")
     else -> id
 }
+
+/** A rule's frequency as shown in its row: "Every 30 days" rather than the picker's "Every N days". */
+private fun ruleFreqLabel(r: Rule): String =
+    if (r.freq == "days") t("card.auto.everyDays", "n" to ruleEvery(r.every)) else autoFreqLabel(r.freq)

@@ -23,8 +23,8 @@ A private, local-first budgeting app that tracks your daily allowance and banks 
 - **Category breakdown**: donut chart, per-category bars with optional budgets, range filters
 - **Spending trend**: line chart with per-category series and a GitHub-style heatmap
 - Searchable, filterable, sortable **history** with date grouping
-- **Automations**: recurring spending / top-ups / balance rules with automatic backfill
-- **Piggy bank**: savings goal with deposits and a break option
+- **Automations**: recurring spending (daily, weekly, monthly or every N days) with automatic backfill; bills can be spread over the rest of the month or until the next payment instead of landing on one day
+- **Piggy bank**: savings goals with deposits, partial withdrawals and a break option; every move shows in History
 - 10 theme presets with full color customization, fonts, compact density, reorderable cards
 - **Liquid glass** UI (Android): [Haze 2](https://github.com/chrisbanes/haze)-backed blur, refraction, vibrancy and chromatic aberration on the four-tab bottom bar, its Log/Settings bubbles and the optional frosted dashboard cards
 - JSON backup & CSV export — the backup format is identical across web and Android, so you can move data freely between platforms

@@ -9,13 +9,14 @@ import {
 import {
   addDays, advanceDate, buildCategoryMemory, cleanTags, cmpId, customFontStack, dayDiff, daysInMonth, downscaleImage, expCats,
   firstOfMonthKey, fmt, groupLabel, loadGoogleFont, mergeCardOrder, normalizeExpense, normalizeExpenses,
-  relativeDate, spendStreaks, store, suggestCategory, todayKey, uid,
+  relativeDate, store, suggestCategory, todayKey, uid,
 } from '../lib/helpers';
 import {
   FIREBASE_CONFIGURED, fbInit, firestoreSafe, getFBAuth, getFBFS,
   getLastSync, sanitizePrefs, setLastSync,
 } from '../lib/firebase';
 import { setLang, t } from '../lib/i18n';
+import { BILL_ALLOC, splitSpending, spreadDates, spreadWindowFor } from '../lib/bills';
 import { fetchRate, rateDecimals } from '../lib/fx';
 import { tiltDisable, tiltEnable } from '../lib/tilt';
 import { confettiBurst, playCelebrate, playPiggySound } from '../lib/sound';
@@ -43,7 +44,6 @@ import PiggyCard from './cards/PiggyCard';
 import AutoCard from './cards/AutoCard';
 import BackupCard from './cards/BackupCard';
 import InsightsCard from './cards/InsightsCard';
-import StreakCard from './cards/StreakCard';
 
 /* ═══════════════════════════════════════════
    APP
@@ -54,6 +54,9 @@ const validSettings=s=>isPlainObj(s)&&typeof s.monthlyBudget==='number'&&s.month
 const validExpenses=a=>Array.isArray(a)&&a.every(e=>e&&typeof e==='object'&&Number.isFinite(e.amount)&&typeof e.date==='string'&&e.date.trim()!=='');
 const validTopUps=a=>Array.isArray(a)&&a.every(t=>t&&typeof t.amount==='number'&&typeof t.date==='string');
 const validRecurring=a=>Array.isArray(a)&&a.every(r=>r&&typeof r.amount==='number'&&typeof r.type==='string');
+/* Automations only post spending now; one-off top-ups go through Move money. Older budget
+   and balance rules are dropped wherever rules come in (storage, sync, backups). */
+const spendRules=a=>(Array.isArray(a)?a:[]).filter(r=>r&&(r.type||'expense')==='expense');
 const validCats=a=>Array.isArray(a)&&a.every(c=>c&&typeof c.id==='string'&&typeof c.label==='string');
 const validPiggies=a=>Array.isArray(a)&&a.every(p=>p&&typeof p==='object'&&typeof p.id==='string');
 
@@ -83,18 +86,19 @@ export default function App(){
     return[{id:uid(),name:'Piggy bank',target:0,saved:0,texture:null,soundId:'coin',soundCustom:null}];
   });
   const[activePiggyId,setActivePiggyId]=useState(()=>piggies[0]?.id||'default');
-  const[recurring,setRecurring]=useState(()=>store.get("ledger-recurring")||[]);
+  const[recurring,setRecurring]=useState(()=>spendRules(store.get("ledger-recurring")));
   const[showSetup,setShowSetup]=useState(false);
   const[showTopUp,setShowTopUp]=useState(false);
   const[moveMode,setMoveMode]=useState("budget");
   const[topUpAmount,setTopUpAmount]=useState("");
   const[topUpNote,setTopUpNote]=useState("");
-  const[autoType,setAutoType]=useState("expense");
   const[autoAmount,setAutoAmount]=useState("");
   const[autoCat,setAutoCat]=useState("food");
   const[autoNote,setAutoNote]=useState("");
   const[autoFreq,setAutoFreq]=useState("monthly");
+  const[autoEvery,setAutoEvery]=useState("30");
   const[autoStart,setAutoStart]=useState(()=>todayKey());
+  const[autoAlloc,setAutoAlloc]=useState("day");
   const[showDrawer,setShowDrawer]=useState(false);
   const[drawerTab,setDrawerTab]=useState("theme");
   const[showCmd,setShowCmd]=useState(false);
@@ -244,7 +248,7 @@ export default function App(){
         const p=[{id:'p1',name:'Piggy bank',target:data.piggy.target||0,saved:data.piggy.saved||0,texture:null,soundId:'coin',soundCustom:null}];
         setPiggies(p);store.set("ledger-piggies",p);
       }
-      if(Array.isArray(data.recurring)&&data.recurring.every(r=>r&&typeof r.amount==='number'&&typeof r.type==='string')){setRecurring(data.recurring);store.set("ledger-recurring",data.recurring)}
+      if(Array.isArray(data.recurring)&&data.recurring.every(r=>r&&typeof r.amount==='number'&&typeof r.type==='string')){const rs=spendRules(data.recurring);setRecurring(rs);store.set("ledger-recurring",rs)}
       if(data.settings&&typeof data.settings==='object'&&!Array.isArray(data.settings)&&typeof data.settings.monthlyBudget==='number'&&typeof data.settings.periodDays==='number'&&typeof data.settings.startDate==='string'){setSettings(data.settings);store.set("ledger-settings",data.settings)}
       if(Array.isArray(data.cats)&&data.cats.every(c=>c&&typeof c.id==='string'&&typeof c.label==='string')){setCategories(data.cats);store.set("ledger-cats",data.cats)}
       if(data.catBudgets&&typeof data.catBudgets==='object'&&!Array.isArray(data.catBudgets)){setCatBudgets(data.catBudgets);store.set("ledger-catbudgets",data.catBudgets)}
@@ -286,7 +290,7 @@ export default function App(){
         topUps:firestoreSafe(s.topUps||[]),
         balance:firestoreSafe(s.balance||{start:0}),
         piggy:firestoreSafe(s.piggies?.[0]?{target:s.piggies[0].target||0,saved:s.piggies[0].saved||0}:{target:0,saved:0}),
-        piggies:firestoreSafe((s.piggies||[]).map(p=>({id:p.id,name:p.name,target:p.target||0,saved:p.saved||0}))),
+        piggies:firestoreSafe((s.piggies||[]).map(p=>({id:p.id,name:p.name,target:p.target||0,saved:p.saved||0,log:Array.isArray(p.log)?p.log:[]}))),
         recurring:firestoreSafe(s.recurring||[]),
         settings:firestoreSafe(s.settings||null),
         cats:firestoreSafe(s.categories||DEFAULT_CATS),
@@ -487,12 +491,16 @@ export default function App(){
   /* ─── Move money & balance ─── */
   const topUpTotal=useMemo(()=>topUps.reduce((s,t)=>s+t.amount,0),[topUps]);
   const effectiveMonthlyBudget=settings?settings.monthlyBudget+topUpTotal:0;
-  const dailyBudget=settings?effectiveMonthlyBudget/settings.periodDays:0;
+  const baseDailyBudget=settings?effectiveMonthlyBudget/settings.periodDays:0;
 
   /* ─── Derived data ─── */
-  const spentByDay=useMemo(()=>{
-    const m={};for(const e of expenses)m[e.date]=(m[e.date]||0)+e.amount;return m;
-  },[expenses]);
+  /* Spread bills don't count as their day's spending; instead each day of their window sets
+     aside a slice of them out of that day's allowance (lib/bills.js). */
+  const{spentByDay,reservedByDay}=useMemo(()=>splitSpending(expenses),[expenses]);
+  const allowanceOn=useCallback(d=>baseDailyBudget-(reservedByDay[d]||0),[baseDailyBudget,reservedByDay]);
+  const reservedToday=reservedByDay[today]||0;
+  /* Today's allowance: the budget's daily share minus today's slice of spread bills. */
+  const dailyBudget=baseDailyBudget-reservedToday;
 
   const{dayCells,elapsedDays,runningBalance}=useMemo(()=>{
     if(!settings)return{dayCells:[],elapsedDays:0,runningBalance:0};
@@ -502,12 +510,12 @@ export default function App(){
       const date=addDays(settings.startDate,i);
       const isFuture=i>=elapsed;
       const spent=spentByDay[date]||0;
-      const delta=isFuture?0:dailyBudget-spent;
+      const delta=isFuture?0:allowanceOn(date)-spent;
       if(!isFuture)running+=delta;
       cells.push({date,spent,delta,isFuture,isToday:date===today});
     }
     return{dayCells:cells,elapsedDays:elapsed,runningBalance:running};
-  },[settings,spentByDay,today,dailyBudget]);
+  },[settings,spentByDay,today,allowanceOn]);
 
   const todaySpent=spentByDay[today]||0;
   const todayRemaining=dailyBudget-todaySpent;
@@ -521,26 +529,34 @@ export default function App(){
      past month moves the balance like any other — and the balance no longer loses its history when
      the period rolls over. Leftovers use the CURRENT net daily allowance (budget + all top-ups), so
      "Saved to balance" always agrees with the "Daily allowance" figure above it — the Android
-     behaviour. */
-  const{bankedSoFar,daysCovered}=useMemo(()=>{
-    if(!settings)return{bankedSoFar:0,daysCovered:0};
+     behaviour.
+     A spread bill left the account in full on the day it was paid, but only its slices up to
+     today have come out of the allowances walked here — so the not-yet-allocated rest is taken
+     off the balance as well, keeping it equal to the real money. */
+  const{bankedSoFar,daysCovered,unallocated}=useMemo(()=>{
+    if(!settings)return{bankedSoFar:0,daysCovered:0,unallocated:0};
     let earliest=settings.startDate;
     for(const e of expenses){if(e.date<earliest)earliest=e.date;}
-    let banked=0,days=0;
+    let banked=0,days=0,allocated=0;
     for(let d=earliest;d<=today;d=addDays(d,1)){
-      const left=dailyBudget-(spentByDay[d]||0);
+      allocated+=reservedByDay[d]||0;
+      const left=allowanceOn(d)-(spentByDay[d]||0);
       // Overspends either drain the bank balance (bank the negative leftover) or come
       // out of the total budget (bank only the positive leftover), per prefs.
       banked+=prefs.overspendFromBalance?left:Math.max(0,left);
       days++;
     }
-    return{bankedSoFar:banked,daysCovered:days};
-  },[settings,expenses,spentByDay,dailyBudget,today,prefs.overspendFromBalance]);
-  const bankBalance=useMemo(()=>(balance?.start||0)-daysCovered*dailyBudget-topUpTotal+bankedSoFar,[balance,daysCovered,dailyBudget,topUpTotal,bankedSoFar]);
-  const todaySaved=Math.max(0,todayRemaining);
+    let paid=0;
+    for(const e of expenses)if(spreadDates(e)&&e.date<=today)paid+=e.amount;
+    return{bankedSoFar:banked,daysCovered:days,unallocated:paid-allocated};
+  },[settings,expenses,spentByDay,reservedByDay,allowanceOn,today,prefs.overspendFromBalance]);
+  const bankBalance=useMemo(()=>(balance?.start||0)-daysCovered*baseDailyBudget-topUpTotal+bankedSoFar-unallocated,[balance,daysCovered,baseDailyBudget,topUpTotal,bankedSoFar,unallocated]);
   const heroLabel=heroMode==='balance'?t('hero.labelBalance'):t('hero.labelAvailable');
   const heroValue=heroMode==='balance'?bankBalance:todayRemaining;
-  const periodSpent=useMemo(()=>dayCells.filter(c=>!c.isFuture).reduce((s,c)=>s+c.spent,0),[dayCells]);
+  /* The period's spend counts every spread-bill slice inside it, future days included — that
+     money is already committed — on top of what has actually been spent so far. */
+  const reservedPeriod=useMemo(()=>dayCells.reduce((s,c)=>s+(reservedByDay[c.date]||0),0),[dayCells,reservedByDay]);
+  const periodSpent=useMemo(()=>dayCells.filter(c=>!c.isFuture).reduce((s,c)=>s+c.spent,0)+reservedPeriod,[dayCells,reservedPeriod]);
   const budgetPctFull=effectiveMonthlyBudget>0?Math.min(100,(periodSpent/effectiveMonthlyBudget)*100):0;
 
   /* ─── Budget threshold alerts — 80% / 100%, fired at most once per period ─── */
@@ -659,14 +675,17 @@ export default function App(){
     showToast(targetVal>0?t('toast.goalSet',{amount:MYR(targetVal)}):t('toast.goalCleared'),"success");
   };
 
+  /* Every move in or out of a piggy bank is kept on its log (amount > 0 in, < 0 out), so
+     History can show it. */
+  const logPiggyMove=(p,amountVal)=>[...(Array.isArray(p.log)?p.log:[]),{id:uid(),date:todayKey(),amount:amountVal}];
   const depositPiggy=(id,amountVal)=>{
-    if(!amountVal||amountVal<=0){showToast(t('toast.invalidAmount'),"error");return}
-    if(amountVal>bankBalance){showToast(t('toast.notEnoughBalanceAdd',{amount:MYR(bankBalance)}),"error");return}
+    if(!amountVal||amountVal<=0){showToast(t('toast.invalidAmount'),"error");return false}
+    if(amountVal>bankBalance){showToast(t('toast.notEnoughBalanceAdd',{amount:MYR(bankBalance)}),"error");return false}
     const targetPiggy=piggies.find(p=>p.id===id)||piggies[0];
     const prev=targetPiggy.saved||0;
     const saved=prev+amountVal;
     persistBalance({...balance,start:(balance?.start||0)-amountVal});
-    const next=piggies.map(p=>p.id===targetPiggy.id?{...p,saved}:p);
+    const next=piggies.map(p=>p.id===targetPiggy.id?{...p,saved,log:logPiggyMove(p,amountVal)}:p);
     persistPiggies(next);
     if(targetPiggy.soundId!=='none'){
       playPiggySound(targetPiggy.soundId||'coin',targetPiggy.soundCustom);
@@ -677,6 +696,19 @@ export default function App(){
       playCelebrate();
       showToast(t('toast.goalComplete',{name:targetPiggy.name}),"success");
     }
+    return true;
+  };
+
+  /* Take part of a piggy bank back into the bank balance. */
+  const withdrawPiggy=(id,amountVal)=>{
+    if(!amountVal||amountVal<=0){showToast(t('toast.invalidAmount'),"error");return false}
+    const targetPiggy=piggies.find(p=>p.id===id)||piggies[0];
+    const have=targetPiggy.saved||0;
+    if(amountVal>have+1e-9){showToast(t('toast.piggyNotEnough',{name:targetPiggy.name,amount:MYR(have)}),"error");return false}
+    persistBalance({...balance,start:(balance?.start||0)+amountVal});
+    persistPiggies(piggies.map(p=>p.id===targetPiggy.id?{...p,saved:Math.max(0,have-amountVal),log:logPiggyMove(p,-amountVal)}:p));
+    showToast(t('toast.piggyWithdrew',{name:targetPiggy.name,amount:MYR(amountVal)}),"success");
+    return true;
   };
 
   const breakPiggy=(id)=>{
@@ -687,8 +719,15 @@ export default function App(){
       title:t('confirm.breakPiggy',{name:targetPiggy.name}),
       msg:t('confirm.breakPiggyMsg',{amount:MYR(savedAmt)}),
       onConfirm:()=>{
-        persistBalance({...balance,start:(balance?.start||0)+savedAmt});
-        const next=piggies.map(p=>p.id===targetPiggy.id?{...p,saved:0}:p);
+        /* Read the state as it is now, not when the dialog opened: an automation may have
+           changed the balance in between. */
+        const cur=stateRef.current||{};
+        const bal=cur.balance||balance,list=cur.piggies||piggies;
+        const live=list.find(p=>p.id===targetPiggy.id);
+        const amt=live?(live.saved||0):0;
+        if(amt<=0){setConfirm(null);return}
+        persistBalance({...bal,start:(bal?.start||0)+amt});
+        const next=list.map(p=>p.id===targetPiggy.id?{...p,saved:0,log:logPiggyMove(p,-amt)}:p);
         persistPiggies(next);
         setConfirm(null);
         showToast(t('toast.brokePiggy',{name:targetPiggy.name,amount:MYR(savedAmt)}),"success");
@@ -706,10 +745,15 @@ export default function App(){
       title:t('confirm.deletePiggy',{name:targetPiggy.name}),
       msg:savedAmt>0?t('confirm.deletePiggySaved',{amount:MYR(savedAmt)}):t('confirm.deletePiggySure',{name:targetPiggy.name}),
       onConfirm:()=>{
-        if(savedAmt>0){
-          persistBalance({...balance,start:(balance?.start||0)+savedAmt});
+        const cur=stateRef.current||{};
+        const bal=cur.balance||balance,list=cur.piggies||piggies;
+        const live=list.find(p=>p.id===id);
+        const amt=live?(live.saved||0):0;
+        if(amt>0){
+          persistBalance({...bal,start:(bal?.start||0)+amt});
         }
-        const next=piggies.filter(p=>p.id!==id);
+        const next=list.filter(p=>p.id!==id);
+        if(!next.length){setConfirm(null);return}
         if(activePiggyId===id)setActivePiggyId(next[0].id);
         persistPiggies(next);
         setConfirm(null);
@@ -730,38 +774,42 @@ export default function App(){
   };
 
   /* ─── Automations (recurring entries) ─── */
+  /* The payment after `d` for this rule, and the next payment the rule has not posted yet. */
+  const nextDue=(r,d)=>todayKey(advanceDate(d,r.freq,r.start,r.every));
+  const ruleCursor=r=>r.last?nextDue(r,r.last):(r.start||today);
   const runRecurring=(rules=recurring)=>{
-    const ex=[...expenses],tu=[...topUps];
-    let start=balance?.start||0;
+    const ex=[...expenses];
     let changed=false;
     const next=rules.map(r=>{
-      if(!r.active)return r;
-      const from=r.last?todayKey(advanceDate(r.last,r.freq,r.start)):(r.start||today);
-      const cursor=new Date(from+"T00:00:00");
-      const end=new Date(today+"T00:00:00");
-      if(cursor>end)return r;
+      if(!r.active||(r.type||'expense')!=='expense')return r;
       const occ=[];
-      let cur=cursor;
-      while(cur<=end){occ.push(todayKey(cur));cur=advanceDate(cur,r.freq,r.start)}
+      for(let d=ruleCursor(r);d<=today;d=nextDue(r,d))occ.push(d);
+      if(!occ.length)return r;
       for(const d of occ){
-        if(r.type==='expense')ex.push({id:uid(),date:d,amount:r.amount,category:r.category||'other',categories:[r.category||'other'],note:r.note?`${r.note} (auto)`:""});
-        else if(r.type==='budget')tu.push({id:uid(),amount:r.amount,date:d,note:r.note?`${r.note} (auto)`:""});
-        else start+=r.amount;
+        const w=spreadWindowFor(r.alloc,d,r.freq,r.start,r.every);
+        ex.push({id:uid(),date:d,amount:r.amount,category:r.category||'other',categories:[r.category||'other'],note:r.note?`${r.note} (auto)`:"",
+          ...(w?{spreadFrom:w.from,spreadTo:w.to}:{})});
       }
       changed=true;
       return {...r,last:occ[occ.length-1]};
     });
     if(changed){
-      persistExpenses(ex);persistTopUps(tu);persistBalance({...balance,start});persistRecurring(next);
+      persistExpenses(ex);persistRecurring(next);
       showToast(t('toast.automatedEntries'),"success");
     }
   };
-  useEffect(()=>{runRecurring()},[]); // materialize any due recurring entries on load
+  /* Materialize due entries on load, and again whenever the date rolls over while the app stays
+     open — otherwise a bill due at midnight waited for the next reload. */
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(()=>{runRecurring()},[today]);
   const addAutomation=()=>{
     const val=parseFloat(autoAmount);
     if(!val||val<=0){showToast(t('toast.invalidAmount'),"error");return}
     if(!autoStart){showToast(t('toast.pickStartDate'),"error");return}
-    const rule={id:uid(),type:autoType,amount:val,category:autoType==='expense'?autoCat:'',note:autoNote.trim(),freq:autoFreq,start:autoStart||today,last:null,active:true};
+    const every=parseInt(autoEvery,10);
+    if(autoFreq==='days'&&!(every>=1&&every<=365)){showToast(t('toast.invalidEveryDays'),"error");return}
+    const rule={id:uid(),type:'expense',amount:val,category:autoCat,note:autoNote.trim(),freq:autoFreq,start:autoStart||today,last:null,active:true,
+      alloc:BILL_ALLOC.includes(autoAlloc)?autoAlloc:'day',...(autoFreq==='days'?{every}:{})};
     const next=[...recurring,rule];
     persistRecurring(next);
     setAutoAmount("");setAutoNote("");
@@ -775,15 +823,22 @@ export default function App(){
       label:t('toast.actionUndo'),run:()=>{persistRecurring([...recurring.filter(r=>r.id!==id),removed]);showToast(t('toast.restored'),"success")}
     });
   };
+  /* Resuming skips the payments that fell due while the rule was paused: they are marked as
+     done, so only a payment due today (or later) is posted. */
   const toggleAutomation=r=>{
-    const next={...r,active:!r.active};
-    persistRecurring(recurring.map(x=>x.id===r.id?next:x));
-    if(next.active)runRecurring(recurring.map(x=>x.id===r.id?next:x));
+    let next={...r,active:!r.active};
+    if(next.active){
+      let last=r.last;
+      for(let d=ruleCursor(r);d<today;d=nextDue(r,d))last=d;
+      next={...next,last};
+    }
+    const rules=recurring.map(x=>x.id===r.id?next:x);
+    persistRecurring(rules);
+    if(next.active)runRecurring(rules);
   };
   const nextRun=r=>{
     if(!r.active)return t('card.auto.paused');
-    const from=r.last?todayKey(advanceDate(r.last,r.freq,r.start)):(r.start||today);
-    const diff=dayDiff(today,from);
+    const diff=dayDiff(today,ruleCursor(r));
     if(diff<=0)return t('card.auto.dueToday');
     return diff===1?t('card.auto.tomorrow'):t('card.auto.inDays',{n:diff});
   };
@@ -795,7 +850,7 @@ export default function App(){
   },[settings,dayCells,elapsedDays]);
 
   const daysOver=useMemo(()=>dayCells.filter(c=>!c.isFuture&&c.delta<0).length,[dayCells]);
-  const projectedTotal=useMemo(()=>settings?avgDailySpend*settings.periodDays:0,[settings,avgDailySpend]);
+  const projectedTotal=useMemo(()=>settings?avgDailySpend*settings.periodDays+reservedPeriod:0,[settings,avgDailySpend,reservedPeriod]);
   const projectedDelta=useMemo(()=>settings?effectiveMonthlyBudget-projectedTotal:0,[settings,projectedTotal,effectiveMonthlyBudget]);
 
   /* ─── Frequent / smart quick-log suggestions ─── */
@@ -810,14 +865,6 @@ export default function App(){
     return Object.values(map).filter(f=>f.count>1).sort((a,b)=>b.count-a.count||(b.last>a.last?1:-1)).slice(0,4);
   },[expenses]);
   const applyFrequent=f=>{setAmount(String(f.amount));setSelCats([f.category]);setNote(f.note)};
-  const streak=useMemo(()=>{
-    if(!settings)return 0;let c=0;
-    for(const cell of[...dayCells].filter(x=>!x.isFuture).reverse()){if(cell.delta>=0)c++;else break}
-    return c;
-  },[dayCells,settings]);
-
-  /* ─── Daily spend streak (log a spend every day) ─── */
-  const {current:spendStreak,best:bestStreak,loggedToday}=useMemo(()=>spendStreaks(expenses,today,prefs.streakGrace||0),[expenses,today,prefs.streakGrace]);
 
   /* ─── Travel mode ───
      While a trip is active the dashboard is replaced by a travel home page. Entries
@@ -891,11 +938,16 @@ export default function App(){
     const prevDate=new Date(t.getFullYear(),t.getMonth()-1,1);
     const prevStart=firstOfMonthKey(prevDate);
     const prevEnd=addDays(prevStart,daysInMonth(prevDate)-1);
-    let thisTotal=0,lastTotal=0;
+    /* Spread bills are paid once, not every day: they stay in the month's totals, but the daily
+       average, the month-end projection and best/worst day use day-to-day spending only, with
+       the bills added back to the projection once rather than per day. Matches Android. */
+    let thisTotal=0,lastTotal=0,thisBills=0;
     const thisCat={},lastCat={},byDay={};
     for(const e of expenses){
       if(e.date>=curStart&&e.date<=curEnd){
-        thisTotal+=e.amount;byDay[e.date]=(byDay[e.date]||0)+e.amount;
+        thisTotal+=e.amount;
+        if(spreadDates(e))thisBills+=e.amount;
+        else byDay[e.date]=(byDay[e.date]||0)+e.amount;
         for(const c of expCats(e))thisCat[c]=(thisCat[c]||0)+e.amount;
       }else if(e.date>=prevStart&&e.date<=prevEnd){
         lastTotal+=e.amount;
@@ -903,8 +955,8 @@ export default function App(){
       }
     }
     const dayN=t.getDate();
-    const avg=thisTotal/Math.max(1,dayN);
-    const projected=avg*daysThis;
+    const avg=(thisTotal-thisBills)/Math.max(1,dayN);
+    const projected=avg*daysThis+thisBills;
     const pct=lastTotal>0?((thisTotal-lastTotal)/lastTotal)*100:null;
     /* Biggest category change: scanned over every category seen this month or last month, and
        hidden entirely when nothing changed. Matches the Android implementation. */
@@ -959,9 +1011,13 @@ export default function App(){
     const earliest=overviewExpenses.reduce((min,e)=>e.date<min?e.date:min,overviewExpenses[0].date);
     return Math.max(1,dayDiff(earliest,overviewBounds.end)+1);
   },[overviewBounds,overviewExpenses]);
-  const rangeBudget=dailyBudget*rangeDays;
+  /* Bills count as spending on the day they were paid here, so the range budget is the plain
+     daily share — taking their slices out of it as well would count them twice. */
+  const rangeBudget=baseDailyBudget*rangeDays;
   const budgetPct=rangeBudget>0?(totalSpent/rangeBudget)*100:0;
-  const avgPerDayInRange=totalSpent/rangeDays;
+  /* Spread bills are one-off payments spread over many days, not day-to-day spending, so they
+     stay out of the per-day average (they still count in the range's total). Matches Android. */
+  const avgPerDayInRange=overviewExpenses.reduce((s,e)=>spreadDates(e)?s:s+e.amount,0)/rangeDays;
   const topCategory=useMemo(()=>{
     let top=null;for(const c of cats)if(!top||categoryTotals[c.id]>categoryTotals[top.id])top=c;
     return top&&categoryTotals[top.id]>0?top:null;
@@ -1071,12 +1127,16 @@ export default function App(){
     let list=[
       ...expenses.map(e=>({...e,type:'expense'})),
       ...topUps.map(t=>({...t,type:'topup'})),
+      /* Piggy bank moves, only while the balance system (and so the piggy card) is on. */
+      ...(balancesOn?piggies.flatMap(p=>(Array.isArray(p.log)?p.log:[]).map(m=>({...m,type:'piggy',piggyId:p.id,piggyName:p.name,note:''}))):[]),
     ];
     if(filterCats.length)list=list.filter(e=>e.type==='expense'&&expCats(e).some(c=>filterCats.includes(c)));
     if(filterTags.length)list=list.filter(e=>e.type==='expense'&&(e.tags||[]).some(t=>filterTags.includes(t)));
     if(historySearch.trim()){
       const q=historySearch.trim().toLowerCase();
-      list=list.filter(e=>e.type==='topup'
+      list=list.filter(e=>e.type==='piggy'
+        ?((e.piggyName||'').toLowerCase().includes(q)||'piggy bank'.includes(q))
+        :e.type==='topup'
         ?((e.note||'').toLowerCase().includes(q)||'move to budget'.includes(q)||'top up'.includes(q)||'return to balance'.includes(q))
         :((e.note||'').toLowerCase().includes(q)||expCats(e).some(c=>c.toLowerCase().includes(q))||(e.tags||[]).some(t=>t.toLowerCase().includes(q))));
     }
@@ -1089,8 +1149,8 @@ export default function App(){
       default:list.sort((a,b)=>(a.date<b.date?1:a.date>b.date?-1:cmpId(b,a)));
     }
     return list;
-  },[expenses,topUps,filterCats,filterTags,historySearch,dateFrom,dateTo,historySort]);
-  const historySpentTotal=useMemo(()=>historyList.filter(e=>e.type!=='topup').reduce((s,e)=>s+e.amount,0),[historyList]);
+  },[expenses,topUps,piggies,balancesOn,filterCats,filterTags,historySearch,dateFrom,dateTo,historySort]);
+  const historySpentTotal=useMemo(()=>historyList.filter(e=>e.type==='expense').reduce((s,e)=>s+e.amount,0),[historyList]);
   const historyToppedTotal=useMemo(()=>historyList.filter(e=>e.type==='topup').reduce((s,e)=>s+e.amount,0),[historyList]);
   const activeFilterCount=(historySearch.trim()?1:0)+(dateFrom||dateTo?1:0)+(historySort!=="date-desc"?1:0)+(filterCats.length?1:0)+(filterTags.length?1:0);
   const resetFilters=()=>{setFilterCats([]);setFilterTags([]);setHistorySearch("");setDateFrom("");setDateTo("");setHistorySort("date-desc")};
@@ -1102,7 +1162,7 @@ export default function App(){
     for(const e of historyList){
       const label=groupLabel(e.date,today);
       if(!groups[label]){groups[label]={label,items:[],total:0};order.push(label)}
-      groups[label].items.push(e);groups[label].total+=e.type==='topup'?0:e.amount;
+      groups[label].items.push(e);groups[label].total+=e.type==='expense'?e.amount:0;
     }
     return order.map(l=>groups[l]);
   },[historyList,prefs.groupHistory,historySort,today]);
@@ -1157,9 +1217,13 @@ export default function App(){
       if(e.id!==editingId)return e;
       const isTravel=travelActive&&typeof e.foreignAmount==='number';
       const val=isTravel&&travelRate>0?raw*travelRate:raw;
+      const newDate=entryDate||today;
+      /* Moving a spread bill to another day moves its window with it. */
+      const shift=spreadDates(e)&&newDate!==e.date?dayDiff(e.date,newDate):0;
       return{
-        ...e,amount:val,categories:[cat],category:cat,note:note.trim(),date:entryDate||today,receipt:receipt||null,tags,
+        ...e,amount:val,categories:[cat],category:cat,note:note.trim(),date:newDate,receipt:receipt||null,tags,
         ...(isTravel?{currency:e.currency,foreignAmount:raw}:{}),
+        ...(shift?{spreadFrom:addDays(e.spreadFrom,shift),spreadTo:addDays(e.spreadTo,shift)}:{}),
       };
     }));
     cancelEdit();showToast(t('toast.spendUpdated'),"success");
@@ -1184,7 +1248,9 @@ export default function App(){
     }
   };
   const duplicateExpense=e=>{
-    const entry={...e,id:uid(),date:today};
+    /* A copy is a plain one-day entry: the spread window belonged to the original bill. */
+    const{spreadFrom,spreadTo,...rest}=e;
+    const entry={...rest,id:uid(),date:today};
     persistExpenses([...expenses,entry]);
     showToast(t('toast.duplicated',{amount:MYR(e.amount)}),"success");
   };
@@ -1239,7 +1305,7 @@ export default function App(){
         if(data.balance)persistBalance(data.balance);
         if(Array.isArray(data.piggies)&&data.piggies.length){persistPiggies(data.piggies);if(data.piggies[0])setActivePiggyId(data.piggies[0].id)}
         else if(data.piggy&&isPlainObj(data.piggy)&&typeof data.piggy.target==='number'&&typeof data.piggy.saved==='number')persistPiggies([{id:uid(),name:'Piggy bank',target:data.piggy.target||0,saved:data.piggy.saved||0,texture:null,soundId:'coin',soundCustom:null}]);
-        if(Array.isArray(data.recurring))persistRecurring(data.recurring);
+        if(Array.isArray(data.recurring))persistRecurring(spendRules(data.recurring));
         if(data.prefs)persistPrefs({...prefs,...data.prefs});
         persistExpenses(normExpenses);
         showToast(t('toast.restoredEntries',{count:normExpenses.length}),"success");
@@ -1526,7 +1592,7 @@ export default function App(){
     return c.color;
   };
 
-  const CARD_LABELS={log:t('app.cardLabel.log'),breakdown:t('app.cardLabel.breakdown'),trend:t('app.cardLabel.trend'),history:t('app.cardLabel.history'),insights:t('app.cardLabel.insights'),streak:t('app.cardLabel.streak'),auto:t('app.cardLabel.auto'),piggy:t('app.cardLabel.piggy'),backup:t('app.cardLabel.backup')};
+  const CARD_LABELS={log:t('app.cardLabel.log'),breakdown:t('app.cardLabel.breakdown'),trend:t('app.cardLabel.trend'),history:t('app.cardLabel.history'),insights:t('app.cardLabel.insights'),auto:t('app.cardLabel.auto'),piggy:t('app.cardLabel.piggy'),backup:t('app.cardLabel.backup')};
   /* Shared with the travel home page, which reuses the same entry form with the
      foreign currency swapped in. */
   const logProps={
@@ -1569,14 +1635,13 @@ export default function App(){
     insights:<InsightsCard
       insights={monthInsights} MYR={MYR} today={today} relativeDate={relativeDate}
     />,
-    streak:<StreakCard
-      streak={spendStreak} best={bestStreak} loggedToday={loggedToday} grace={prefs.streakGrace||0}
-    />,
     auto:<AutoCard
-      autoType={autoType} setAutoType={setAutoType} autoAmount={autoAmount} setAutoAmount={setAutoAmount}
+      autoAmount={autoAmount} setAutoAmount={setAutoAmount}
       autoCat={autoCat} setAutoCat={setAutoCat} autoFreq={autoFreq} setAutoFreq={setAutoFreq}
+      autoEvery={autoEvery} setAutoEvery={setAutoEvery}
       autoStart={autoStart} setAutoStart={setAutoStart} autoNote={autoNote} setAutoNote={setAutoNote}
-      addAutomation={addAutomation} cats={cats} balancesOn={balancesOn} recurring={recurring}
+      autoAlloc={autoAlloc} setAutoAlloc={setAutoAlloc}
+      addAutomation={addAutomation} cats={cats} recurring={recurring}
       runRecurring={runRecurring} removeAutomation={removeAutomation} toggleAutomation={toggleAutomation}
       nextRun={nextRun} MYR={MYR} today={today}
     />,
@@ -1587,7 +1652,7 @@ export default function App(){
       addPiggy={addPiggy}
       renamePiggy={renamePiggy}
       savePiggyTarget={savePiggyTarget}
-      depositPiggy={depositPiggy}
+      depositPiggy={depositPiggy} withdrawPiggy={withdrawPiggy}
       breakPiggy={breakPiggy}
       deletePiggy={deletePiggy}
       updatePiggyTexture={updatePiggyTexture}
@@ -1631,10 +1696,10 @@ export default function App(){
               <>
             <Hero
               heroLabel={heroLabel} heroValue={heroValue} MYR={MYR} healthBadge={healthBadge}
-              streak={streak} balancesOn={balancesOn} todaySaved={todaySaved} topUpTotal={topUpTotal}
+              balancesOn={balancesOn} topUpTotal={topUpTotal}
               setMoveMode={setMoveMode} setShowTopUp={setShowTopUp} todayRemaining={todayRemaining}
               dailyBudget={dailyBudget} effectiveMonthlyBudget={effectiveMonthlyBudget} settings={settings}
-              runningBalance={runningBalance} avgDailySpend={avgDailySpend} daysOver={daysOver}
+              reservedToday={reservedToday} todaySpent={todaySpent} runningBalance={runningBalance} avgDailySpend={avgDailySpend} daysOver={daysOver}
               projectedTotal={projectedTotal} projectedDelta={projectedDelta} budgetPctFull={budgetPctFull}
               periodSpent={periodSpent} dayCells={dayCells} theme={theme} today={today}
               relativeDate={relativeDate} elapsedDays={elapsedDays} bankedSoFar={bankedSoFar}
