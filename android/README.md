@@ -48,13 +48,15 @@ Everything that matters for budgeting, ported 1:1 from the web app's logic:
   compact density, card reordering, light/dark toggle
 - History and Log spend are full-screen views that open with a slide-up animation
   from the bottom navigation pill; the dashboard keeps the hero summary + breakdown + trend + automations + piggy + backup
+- Home-screen widgets (Android only, no web counterpart): allowance left today, category
+  pie chart, budget progress, piggy bank and log streak; light/dark widget theme, refreshed
+  every 15 minutes and whenever the app is backgrounded
 
 ## What's intentionally different (web-only cosmetics)
 
 - Weather (rain/snow) canvas effects, 3D tilt, the desktop cat, tab-title typewriter
 - Piggy-bank GIF → 🐷 emoji; deposit sounds/confetti → toasts
 - ⌘ keyboard shortcuts → the History and Log spend buttons on the bottom navigation pill
-- Home-screen widgets / custom launchers are not ported
 
 ## Data & files
 

@@ -11,6 +11,10 @@
 > splash-screen and blur-system work was carried forward into `v0.1.6` at the owner's request.
 > Its remaining entries keep their original 0.1.5 label and are otherwise unchanged.
 
+## Unreleased
+
+- Docs (Android): `android/README.md` no longer claims home-screen widgets are "not ported" — the five widgets (allowance, pie, budget, piggy, streak) are now listed under what the app has.
+
 ## v0.1.8
 
 A private, local-first budgeting app that tracks your daily allowance and banks whatever you don't spend.
