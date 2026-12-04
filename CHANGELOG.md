@@ -11,7 +11,34 @@
 > splash-screen and blur-system work was carried forward into `v0.1.6` at the owner's request.
 > Its remaining entries keep their original 0.1.5 label and are otherwise unchanged.
 
-## Unreleased
+## v0.1.9
+
+A private, local-first budgeting app that tracks your daily allowance and banks whatever you don't spend.
+
+A bills-and-savings release: automated bills can be spread over the days they cover, automations can repeat every N days, and piggy banks can give money back.
+
+### ✨ What's New
+- **Spread a bill instead of losing a day to it** — a spending automation now asks how it counts: *Count it on the day* (as before), *Spread over the rest of the month*, or *Spread until the next payment*. A spread bill sets aside an equal slice of each day's allowance in its window — a RM 50 phone plan on the 1st lowers each day by about RM 1.61 instead of turning the 1st red — while the bank balance still drops by the full amount on the day it's paid. History, breakdown and insights still show the full bill on its date.
+- **Every N days** — automations gain an *Every N days* frequency (1–365) for 28- or 30-day prepaid plans; with *Spread until the next payment* the bill covers exactly those days.
+- **Withdraw from a piggy bank** — a Withdraw button moves any amount up to what the piggy bank holds back into the bank balance (Break still empties it). Deposits, withdrawals and breaks now show in History as "Into …" / "Out of …" rows that don't count as spending, and the log syncs and goes into backups.
+
+### 🔧 Improvements
+- **"Spent today" in the hero** — replaces "saved today" and shows what today's spending has come to so far, turning red once you're over the allowance. Spread bills are left out.
+- **Budget progress shows % used** — e.g. "RM 65.55 / RM 1,000.00 · 7% used", turning red past 100%.
+- **A cleaner liquid-glass bottom bar on dark themes** — the bar no longer turns into a flat grey slab, and it splits colour and bends less, so text sliding under it stays readable. Anyone still on 0 dp bar blur / 0% bar opacity is moved once to the new defaults of 12 dp / 35%; hand-tuned values are kept. (Android)
+
+### 🐛 Fixes
+- **Flipping a Liquid glass switch no longer throws Settings back to the top** — the page used to be rebuilt on every toggle; Log a spend and History no longer rebuild either. (Android)
+- **Resuming a paused automation no longer posts every payment missed while it was paused.**
+- **Automations now run when the date changes while the app stays open**, not only on a fresh start.
+- **The insights month-end projection counts spread bills once** instead of multiplying them across the month.
+- Piggy bank Break and Delete now use the balance as it is when you confirm, not when the dialog opened.
+
+### 🧹 Removed
+- **Streaks** — the Streak card, the *Streak grace days* setting, the hero's "Nd under budget" badge and, on Android, the Log streak home-screen widget (it disappears from your home screen after updating) and the streak wording in the daily reminder.
+- **Top-up automations** — the *Top up budget* / *Top up balance* automation types are gone; one-off top-ups stay in Move money. Existing rules of those types are dropped when you update.
+
+### 📋 Change log
 - Changed (Android): **the liquid-glass bottom bar and bubbles look cleaner** — on dark themes the material no longer lifts the scene behind it into a flat grey slab (its colour grading, shine and ambient lift are toned down there, with a minimum dark tint), and the bar now takes 30% of the cards' colour splitting and half their lens bend, so text under it no longer turns into rainbow-edged, squashed glyphs. New defaults of 12 dp bar blur and 35% bar opacity are applied once to anyone still on the old 0/0 (glass defaults rev 2); hand-tuned values are kept. Light themes keep their previous look apart from these defaults.
 - Fixed (Android): **flipping a Liquid glass switch no longer resets the Settings screen** — the glass screen wrapper built its content in a different place for each glass mode, so changing "Liquid glass screens" or "Glass the inside cards" threw the page away and rebuilt it, jumping back to the top. It now keeps one layout for every mode, and Settings holds its scroll position above the wrapper as well. The same wrapper backs Log a spend and History, which no longer rebuild either.
 - Added: **piggy banks can withdraw part of their savings, and their moves show in History** — a Withdraw button takes any amount up to what the piggy bank holds back into the bank balance (Break still empties it). Each piggy bank keeps a log of deposits, withdrawals and breaks, shown in History as "Into …" / "Out of …" rows that don't count toward spending totals; the log syncs and goes into backups with the piggy bank, and moves made before this update aren't recorded. Break and Delete now use the balance as it is when confirmed, not when the dialog opened. Web and Android, all seven languages.
@@ -21,6 +48,8 @@
 - Changed: **the hero's "saved today" badge is replaced by "spent today"** — the hero now shows what today's spending has come to so far (e.g. "RM 12.50 spent today"), neutral while you're within the allowance and red once you're over it; spread bills are left out, matching the allowance. Web and Android, in all seven languages.
 - Added: **automated bills can be spread instead of landing on one day** — a Spending automation now asks how it counts: *Count it on the day* (the old behaviour, still the default), *Spread over the rest of the month*, or *Spread until the next payment*. A spread bill no longer counts as its day's spending; each day of its window sets aside an equal slice out of that day's allowance (so a RM 50 phone plan on the 1st lowers each day's allowance by ~RM 1.61 instead of turning the 1st red), the Daily allowance note says how much is set aside, budget progress and the projection count the period's slices, the bank balance still drops by the full amount on the day it's paid, and history, breakdown and insights still show the full bill on its date — but the per-day averages (Monthly insights, Category breakdown) and best/worst day leave spread bills out, and the insights month-end projection adds them once instead of multiplying them across the month. Generated entries carry `spreadFrom`/`spreadTo` and rules an `alloc` field, round-tripped through Firestore (Android whitelist), backups and both apps; the widgets use the same maths. Shared logic: `util/Bills.kt` (Android) and `src/lib/bills.js` (web). Fixed alongside: automations now also run when the date rolls over while the app stays open (Android `refresh()`, web `[today]` effect), not only on a cold start.
 - Docs (Android): `android/README.md` no longer claims home-screen widgets are "not ported" — the five widgets (allowance, pie, budget, piggy, streak) are now listed under what the app has.
+
+---
 
 ## v0.1.8
 
