@@ -11,6 +11,10 @@
 > splash-screen and blur-system work was carried forward into `v0.1.6` at the owner's request.
 > Its remaining entries keep their original 0.1.5 label and are otherwise unchanged.
 
+## Unreleased
+
+- Added (Android): **Split a bill** — a "Split bill" link on Log a spend opens a by-hand bill splitter: add friends (recent names are remembered on this device, not synced), add items with price and quantity and tap who had each (default everyone), or split one amount evenly; service charge (5/10%) on the subtotal, SST (6/8%) on subtotal + service, a discount and optional 5-sen rounding are shared in proportion to what each person had, in whole cents that always add up to the total (`util/Split.kt`, 10 JUnit tests, first unit tests in the app). Shows each share and who owes the payer, shares a plain-text summary to any chat app, and "Log my share" logs only your part as a spend tagged `split`. 40 new `split.*` strings in all seven languages. Web and receipt scanning to follow.
+
 ## v0.1.10
 
 A private, local-first budgeting app that tracks your daily allowance and banks whatever you don't spend.

@@ -2,7 +2,15 @@ package com.ledger.app.ui.components.cards
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,7 +47,7 @@ import com.ledger.app.util.symbol
 
 /* Log a spend — quick-log form with frequent + smart suggestions and receipt photos */
 @Composable
-fun LogCard(vm: LedgerViewModel, s: LedgerState) {
+fun LogCard(vm: LedgerViewModel, s: LedgerState, onSplit: (() -> Unit)? = null) {
     val context = LocalContext.current
     val pickReceipt = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.setReceiptFromUri(context, uri)
@@ -60,9 +68,24 @@ fun LogCard(vm: LedgerViewModel, s: LedgerState) {
     CardContainer(
         title = if (vm.editingId != null) t("log.edit") else t("log.title"),
         icon = Icons.Outlined.Wallet,
-        trailing = if (vm.editingId != null) {
-            { SmallChip(t("log.editing")) }
-        } else null,
+        trailing = when {
+            vm.editingId != null -> {
+                { SmallChip(t("log.editing")) }
+            }
+            onSplit != null -> {
+                {
+                    Text(
+                        t("split.open"),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onSplit() }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            else -> null
+        },
         /* The sheet's back bubble floats over this corner (unless left-handed). */
         trailingClearance = if (s.prefs.leftHanded) 0.dp else BUBBLE_SIZE,
     ) {

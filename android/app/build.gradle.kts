@@ -98,4 +98,6 @@ dependencies {
     implementation(libs.haze.glass)
     implementation(libs.haze.blur.materials)
     implementation(libs.haze.glass.material3)
+
+    testImplementation(libs.junit)
 }

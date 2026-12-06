@@ -1,4 +1,5 @@
 [versions]
+junit = "4.13.2"
 agp = "9.4.1"
 kotlin = "2.4.21"
 coreKtx = "1.19.1"
@@ -13,6 +14,7 @@ work = "2.12.0"
 haze = "2.0.1"
 
 [libraries]
+junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }

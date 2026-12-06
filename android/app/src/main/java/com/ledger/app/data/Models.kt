@@ -207,6 +207,9 @@ data class Prefs(
     val lang: String = "en",         // UI language: en | es | zh | ru | th | ja | ko
     val widgetDark: Boolean = true, // dark widget theme; false = light
     val travel: Travel = Travel(),
+    /** Friends recently added to a bill split, newest first, so they're one tap away next time.
+    Kept on this device only (not synced). */
+    val splitFriends: List<String> = emptyList(),
 )
 
 /** Travel mode — while `active`, the home page is replaced by a travel page and

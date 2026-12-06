@@ -1,6 +1,12 @@
 package com.ledger.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.ledger.app.ui.components.cards.SplitCard
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,7 +47,11 @@ fun LogScreen(vm: LedgerViewModel, s: LedgerState, onClose: () -> Unit) {
                     .padding(horizontal = 16.dp)
                     .padding(top = 8.dp, bottom = 88.dp),
             ) {
-                LogCard(vm, s)
+                var splitting by rememberSaveable { mutableStateOf(false) }
+                /* Back closes the split first, then the screen. */
+                BackHandler(enabled = splitting) { splitting = false }
+                if (splitting) SplitCard(vm, s, onBack = { splitting = false })
+                else LogCard(vm, s, onSplit = if (vm.editingId == null) ({ splitting = true }) else null)
             }
         }
     }

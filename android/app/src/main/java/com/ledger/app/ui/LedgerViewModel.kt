@@ -1409,6 +1409,45 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
         checkBudgetAlerts()
     }
 
+    /**
+     * Log my share of a split bill as an ordinary spend tagged "split", and remember the friends
+     * on it for next time. Amounts are in the home currency. Returns false when there is nothing
+     * to log.
+     */
+    fun addSplitShare(amount: Double, catId: String, note: String, friends: List<String>): Boolean {
+        val s = _state.value
+        if (amount <= 0.0) {
+            showToast(t("split.noShare"), "error"); return false
+        }
+        val cat = catId.ifEmpty { s.categories.firstOrNull()?.id ?: "other" }
+        val entry = Expense(
+            id = uid(),
+            date = s.today,
+            amount = Math.round(amount * 100) / 100.0,
+            categories = listOf(cat),
+            category = cat,
+            note = note.trim(),
+            tags = cleanTags(listOf("split")),
+        )
+        val next = s.expenses + entry
+        update { it.copy(expenses = next) }
+        viewModelScope.launch { repo.saveExpenses(next) }
+        rememberSplitFriends(friends)
+        val catName = s.cats.find { it.id == cat }?.label ?: cat
+        showToast(t("toast.logged", "amount" to fmt(entry.amount, s.cur), "category" to catName), "success")
+        checkBudgetAlerts()
+        return true
+    }
+
+    /** Keep the friends from a split at the front of the recent list (at most 12, no repeats). */
+    fun rememberSplitFriends(friends: List<String>) {
+        val clean = friends.map { it.trim() }.filter { it.isNotEmpty() }
+        if (clean.isEmpty()) return
+        updatePrefs { p ->
+            p.copy(splitFriends = (clean + p.splitFriends).distinctBy { it.lowercase() }.take(12))
+        }
+    }
+
     fun duplicateExpense(id: String) {
         val s = _state.value
         val e = s.expenses.find { it.id == id } ?: return
