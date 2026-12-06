@@ -180,6 +180,7 @@ data class Prefs(
     val cardOrder: List<String> = defaultCardOrder,
     val balancesEnabled: Boolean = true,
     val overspendFromBalance: Boolean = true, // deduct overspends from bank balance (else monthly budget)
+    val savedMonthsExcluded: List<String> = emptyList(), // "yyyy-MM" months left out of "Saved to balance"
     val heroMode: String = "daily",  // "daily" | "balance"
     val wallpaper: String? = null,
     val wallpaperDim: Int = 60,

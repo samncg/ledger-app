@@ -534,24 +534,45 @@ export default function App(){
      A spread bill left the account in full on the day it was paid, but only its slices up to
      today have come out of the allowances walked here — so the not-yet-allocated rest is taken
      off the balance as well, keeping it equal to the real money. */
-  const{bankedSoFar,daysCovered,unallocated}=useMemo(()=>{
-    if(!settings)return{bankedSoFar:0,daysCovered:0,unallocated:0};
+  const{bankedSoFar,bankedByMonth,daysCovered,unallocated}=useMemo(()=>{
+    if(!settings)return{bankedSoFar:0,bankedByMonth:[],daysCovered:0,unallocated:0};
     let earliest=settings.startDate;
     for(const e of expenses){if(e.date<earliest)earliest=e.date;}
-    let banked=0,days=0,allocated=0;
+    let banked=0,days=0,allocated=0;const byMonth={};
     for(let d=earliest;d<=today;d=addDays(d,1)){
       allocated+=reservedByDay[d]||0;
       const left=allowanceOn(d)-(spentByDay[d]||0);
       // Overspends either drain the bank balance (bank the negative leftover) or come
       // out of the total budget (bank only the positive leftover), per prefs.
-      banked+=prefs.overspendFromBalance?left:Math.max(0,left);
+      const bank=prefs.overspendFromBalance?left:Math.max(0,left);
+      banked+=bank;
+      const m=d.slice(0,7);
+      byMonth[m]=(byMonth[m]||0)+bank;
       days++;
     }
     let paid=0;
     for(const e of expenses)if(spreadDates(e)&&e.date<=today)paid+=e.amount;
-    return{bankedSoFar:banked,daysCovered:days,unallocated:paid-allocated};
+    return{
+      bankedSoFar:banked,
+      bankedByMonth:Object.keys(byMonth).sort().reverse().map(month=>({month,amount:byMonth[month]})),
+      daysCovered:days,unallocated:paid-allocated,
+    };
   },[settings,expenses,spentByDay,reservedByDay,allowanceOn,today,prefs.overspendFromBalance]);
   const bankBalance=useMemo(()=>(balance?.start||0)-daysCovered*baseDailyBudget-topUpTotal+bankedSoFar-unallocated,[balance,daysCovered,baseDailyBudget,topUpTotal,bankedSoFar,unallocated]);
+  /* "Saved to balance" only shows the months the user picked to count; the bank balance above
+     still uses every day, since it has to match the real account. Months are stored as the ones
+     left OUT, so a new month is counted without the user having to tick it. */
+  const savedMonthsExcluded=Array.isArray(prefs.savedMonthsExcluded)?prefs.savedMonthsExcluded:[];
+  /* The not-yet-allocated rest of a spread bill already left the account, so it is not leftover
+     saved — the same amount the bank balance takes off. It comes off the current month, so with
+     every month counted the figure matches the full "saved" total. */
+  const savedByMonth=useMemo(()=>{
+    const cur=today.slice(0,7);
+    const list=bankedByMonth.some(m=>m.month===cur)?bankedByMonth:[{month:cur,amount:0},...bankedByMonth];
+    return list.map(m=>m.month===cur?{...m,amount:m.amount-unallocated}:m);
+  },[bankedByMonth,unallocated,today]);
+  const savedShown=useMemo(()=>savedByMonth.reduce((s,m)=>savedMonthsExcluded.includes(m.month)?s:s+m.amount,0),[savedByMonth,savedMonthsExcluded]);
+  const toggleSavedMonth=month=>persistPrefs({...prefs,savedMonthsExcluded:savedMonthsExcluded.includes(month)?savedMonthsExcluded.filter(m=>m!==month):[...savedMonthsExcluded,month]});
   const heroLabel=heroMode==='balance'?t('hero.labelBalance'):t('hero.labelAvailable');
   const heroValue=heroMode==='balance'?bankBalance:todayRemaining;
   /* The period's spend counts every spread-bill slice inside it, future days included — that
@@ -1713,7 +1734,8 @@ export default function App(){
               reservedToday={reservedToday} todaySpent={todaySpent} runningBalance={runningBalance} avgDailySpend={avgDailySpend} daysOver={daysOver}
               projectedTotal={projectedTotal} projectedDelta={projectedDelta} budgetPctFull={budgetPctFull}
               periodSpent={periodSpent} dayCells={dayCells} theme={theme} today={today}
-              relativeDate={relativeDate} elapsedDays={elapsedDays} bankedSoFar={bankedSoFar-unallocated}
+              relativeDate={relativeDate} elapsedDays={elapsedDays} bankedSoFar={savedShown}
+              bankedByMonth={savedByMonth} savedMonthsExcluded={savedMonthsExcluded} onToggleSavedMonth={toggleSavedMonth} lang={prefs.lang}
               progressFrozen={showDrawer||showSetup||showTopUp||showCmd}
             />
             <div className="cards-stack">

@@ -130,7 +130,10 @@ data class LedgerState(
     val runningBalance: Double = 0.0,
     val todaySpent: Double = 0.0,
     val todayRemaining: Double = 0.0,
+    /** "Saved to balance" — only the months the user chose to count (see [bankedByMonth]). */
     val bankedSoFar: Double = 0.0,
+    /** Leftover banked per "yyyy-MM" month, newest first; the full set behind [bankedSoFar]. */
+    val bankedByMonth: List<Pair<String, Double>> = emptyList(),
     val bankBalance: Double = 0.0,
     val heroLabel: String = "",
     val heroValue: Double = 0.0,
@@ -529,7 +532,8 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
            A spread bill left the account in full on the day it was paid, but only its slices up to
            today have come out of the allowances walked here — so the not-yet-allocated rest
            ([unallocated]) is taken off the balance as well, keeping it equal to the real money. */
-        val (bankedSoFar, daysCovered) = if (s.settings == null) 0.0 to 0 else {
+        val byMonth = linkedMapOf<String, Double>()
+        val (bankedAll, daysCovered) = if (s.settings == null) 0.0 to 0 else {
             val earliest = s.expenses.minOfOrNull { it.date }
             val anchor = if (earliest != null && earliest < s.settings.startDate) earliest
             else s.settings.startDate
@@ -542,7 +546,10 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
                 // Overspends either drain the bank balance (bank the negative leftover)
                 // or come out of the total budget (bank only the positive leftover),
                 // controlled by prefs.overspendFromBalance.
-                banked += if (s.prefs.overspendFromBalance) left else max(0.0, left)
+                val bank = if (s.prefs.overspendFromBalance) left else max(0.0, left)
+                banked += bank
+                val month = d.toString().substring(0, 7)
+                byMonth[month] = (byMonth[month] ?: 0.0) + bank
                 days++
                 d = d.plusDays(1)
             }
@@ -557,7 +564,17 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             paid - allocated
         }
         val bankBalance =
-            s.balance.start - daysCovered * baseDaily - topUpTotal + bankedSoFar - unallocated
+            s.balance.start - daysCovered * baseDaily - topUpTotal + bankedAll - unallocated
+        /* "Saved to balance" shows only the months the user picked to count; the bank balance
+           above still walks every day, since it has to match the real account. Months are stored
+           as the ones left OUT, so a new month is counted without the user ticking it. */
+        /* The not-yet-allocated rest of a spread bill already left the account, so it is not
+           leftover saved — the same amount the bank balance takes off. It comes off the current
+           month, so with every month counted the figure matches the full "saved" total. */
+        val curMonth = today.substring(0, 7)
+        byMonth[curMonth] = (byMonth[curMonth] ?: 0.0) - unallocated
+        val bankedByMonth = byMonth.entries.sortedByDescending { it.key }.map { it.key to it.value }
+        val bankedSoFar = bankedByMonth.filter { it.first !in s.prefs.savedMonthsExcluded }.sumOf { it.second }
         val activePiggy = s.piggies.find { it.id == s.activePiggyId } ?: s.piggies.firstOrNull() ?: Piggy()
         val piggyPct = if (activePiggy.target > 0) min(100.0, activePiggy.saved / activePiggy.target * 100) else 0.0
         val heroLabel = if (heroMode == "balance") t("hero.labelBalance") else t("hero.labelAvailable")
@@ -606,10 +623,8 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             topUpTotal = topUpTotal, effectiveMonthlyBudget = effectiveMonthlyBudget, dailyBudget = dailyBudget,
             baseDailyBudget = baseDaily, reservedToday = reservedToday, reservedPeriod = reservedPeriod,
             dayCells = dayCells, elapsedDays = elapsedDays, runningBalance = runningBalance,
-            todaySpent = todaySpent, todayRemaining = todayRemaining,
-            /* The not-yet-allocated rest of a spread bill already left the account, so it is
-               not leftover saved — the same amount the bank balance takes off. */
-            bankedSoFar = bankedSoFar - unallocated,
+            todaySpent = todaySpent, todayRemaining = todayRemaining, bankedSoFar = bankedSoFar,
+            bankedByMonth = bankedByMonth,
             bankBalance = bankBalance, heroLabel = heroLabel, heroValue = heroValue,
             piggyPct = piggyPct,
             periodSpent = periodSpent, budgetPctFull = budgetPctFull, avgDailySpend = avgDailySpend,
@@ -1599,6 +1614,14 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
 
     /* ─── Prefs ─── */
 
+    /** Count or leave out one "yyyy-MM" month in the "Saved to balance" figure. */
+    fun toggleSavedMonth(month: String) = updatePrefs { p ->
+        p.copy(
+            savedMonthsExcluded = if (month in p.savedMonthsExcluded) p.savedMonthsExcluded - month
+            else p.savedMonthsExcluded + month
+        )
+    }
+
     fun updatePrefs(f: (Prefs) -> Prefs) {
         val next = f(_state.value.prefs)
         update { it.copy(prefs = next) }
@@ -2020,6 +2043,8 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
                             else prefs.balancesEnabled,
                             overspendFromBalance = if (el.containsKey("overspendFromBalance"))
                                 p.overspendFromBalance else prefs.overspendFromBalance,
+                            savedMonthsExcluded = if (el.containsKey("savedMonthsExcluded"))
+                                p.savedMonthsExcluded else prefs.savedMonthsExcluded,
                             heroMode = if (el.containsKey("heroMode")) p.heroMode else prefs.heroMode,
                             wallpaper = if (el.containsKey("wallpaper")) p.wallpaper else prefs.wallpaper,
                             wallpaperDim = if (el.containsKey("wallpaperDim")) p.wallpaperDim else prefs.wallpaperDim,

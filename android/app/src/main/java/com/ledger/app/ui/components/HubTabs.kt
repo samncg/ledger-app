@@ -447,7 +447,7 @@ fun HubTabBody(
                 item { TravelHero(s, onEnd = { vm.endTravel() }) }
                 item { TravelListCard(vm, s) }
             } else {
-                item { Hero(s, { fmt(it, s.cur) }, onMoveMoney, progressFrozen) }
+                item { Hero(s, { fmt(it, s.cur) }, onMoveMoney, progressFrozen, onToggleSavedMonth = { vm.toggleSavedMonth(it) }) }
             }
         }
     }

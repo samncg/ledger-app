@@ -13,6 +13,7 @@
 
 ## Unreleased
 
+- Added (web + Android): **choose which months count toward "Saved to balance"** — tap the stat to open a month picker that lists each month's banked leftover; tap a month to leave it out or count it again. The note then reads e.g. "2 of 3 months counted". Only the displayed figure changes: the bank balance still uses every day. The choice is stored as `prefs.savedMonthsExcluded` (months left out, so new months are counted automatically) and syncs between devices.
 - Added (web): **Split a bill** — the Android bill splitter, now on the web: a "Split bill" link on Log a spend opens the same by-hand splitter (friends, items and who had each, split evenly, service charge, SST on subtotal + service, discount, 5-sen rounding, shares in whole cents that add up, who owes the payer). "Share summary" uses the system share sheet where there is one and otherwise copies the text; "Log my share" logs your part tagged `split`. Recent friends stay in this browser (`ledger-split-friends`, not synced). Same maths as `util/Split.kt` in `src/lib/split.js`, checked by `scripts/check-split.mjs` (11 cases); 42 `split.*` strings in all seven languages (two web-only, for copying).
 
 ## v0.1.11

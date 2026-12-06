@@ -9,7 +9,15 @@ export default function Hero({
   runningBalance,avgDailySpend,daysOver,projectedTotal,projectedDelta,
   budgetPctFull,periodSpent,dayCells,theme,today,relativeDate,elapsedDays,bankedSoFar,
   progressFrozen=false,
+  bankedByMonth=[],savedMonthsExcluded=[],onToggleSavedMonth=()=>{},lang='en',
 }){
+  const[showMonths,setShowMonths]=useState(false);
+  const countedMonths=bankedByMonth.filter(m=>!savedMonthsExcluded.includes(m.month)).length;
+  const monthName=m=>{
+    const[y,mo]=m.split('-').map(Number);
+    try{return new Date(y,mo-1,1).toLocaleDateString(lang||undefined,{month:'short',year:'numeric'})}
+    catch(e){return m}
+  };
   /* The budget bar keeps its old width while a sheet covers the dashboard, so the climb to the
      new figure is spent in front of the user once that sheet closes. It also flashes as it
      grows, which is the web's stand-in for the Android haptics. */
@@ -66,11 +74,11 @@ export default function Hero({
           <div className="hero-stat-note">{reservedToday>0.005?t('hero.billsSetAside',{amount:MYR(reservedToday)}):`${MYR(effectiveMonthlyBudget)} / ${settings.periodDays}d`}</div>
         </div>
         {balancesOn?(
-          <div>
-            <div className="hero-stat-label">{t('hero.savedToBalance')}</div>
+          <button type="button" className={`hero-stat-btn${showMonths?' open':''}`} onClick={()=>setShowMonths(v=>!v)} aria-expanded={showMonths} title={t('hero.savedMonthsTitle')}>
+            <div className="hero-stat-label">{t('hero.savedToBalance')} <I.ChevronDown className="hero-stat-chev" style={{width:10,height:10}}/></div>
             <div className="hero-stat-value" style={{color:bankedSoFar<0?'var(--negative)':'var(--positive)'}}>{MYR(bankedSoFar)}</div>
-            <div className="hero-stat-note">{t('hero.leftoverBanked')}</div>
-          </div>
+            <div className="hero-stat-note">{countedMonths<bankedByMonth.length?t('hero.savedMonthsNote',{n:countedMonths,total:bankedByMonth.length}):t('hero.leftoverBanked')}</div>
+          </button>
         ):(
           <div>
             <div className="hero-stat-label">{runningBalance<0?t('hero.totalOver'):t('hero.rollover')}</div>
@@ -94,6 +102,26 @@ export default function Hero({
           </div>
         </div>
       </div>
+
+      {balancesOn&&showMonths&&(
+        <div className="saved-months fade-in">
+          <div className="saved-months-head">
+            <span className="strip-label">{t('hero.savedMonthsTitle')}</span>
+            <span className="saved-months-hint">{t('hero.savedMonthsHint')}</span>
+          </div>
+          <div className="saved-months-list">
+            {bankedByMonth.map(m=>{
+              const on=!savedMonthsExcluded.includes(m.month);
+              return(
+                <button key={m.month} type="button" className={`saved-month${on?' on':''}`} aria-pressed={on} onClick={()=>onToggleSavedMonth(m.month)}>
+                  <span>{monthName(m.month)}</span>
+                  <span className="mono" style={{color:on?(m.amount<0?'var(--negative)':'var(--positive)'):undefined}}>{MYR(m.amount)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div style={{marginBottom:22}}>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',marginBottom:6}}>

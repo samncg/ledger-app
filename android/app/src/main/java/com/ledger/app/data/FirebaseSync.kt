@@ -237,6 +237,7 @@ object FirebaseSyncSerializer {
             "cardOrder" to prefs.cardOrder,
             "balancesEnabled" to prefs.balancesEnabled,
             "overspendFromBalance" to prefs.overspendFromBalance,
+            "savedMonthsExcluded" to prefs.savedMonthsExcluded,
             "heroMode" to prefs.heroMode,
             /* Behavioural prefs — language, travel, reminders — synced in both
                directions. Wallpaper, the liquid-glass look, the widget theme and the app lock
@@ -429,6 +430,9 @@ object FirebaseSyncSerializer {
             }
             (m["balancesEnabled"] as? Boolean)?.let { p = p.copy(balancesEnabled = it) }
             (m["overspendFromBalance"] as? Boolean)?.let { p = p.copy(overspendFromBalance = it) }
+            (m["savedMonthsExcluded"] as? List<*>)?.let { l ->
+                p = p.copy(savedMonthsExcluded = l.mapNotNull { it?.toString() })
+            }
             m["heroMode"]?.toString()?.let { p = p.copy(heroMode = if (it == "balance") "balance" else "daily") }
             (m["edgeBlur"] as? Boolean)?.let { p = p.copy(edgeBlur = it) }
             m["lang"]?.toString()?.let { l -> if (l.isNotEmpty()) p = p.copy(lang = l) }

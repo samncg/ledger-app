@@ -2,6 +2,7 @@ package com.ledger.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Wallet
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,12 +36,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +52,9 @@ import com.ledger.app.ui.LedgerState
 import com.ledger.app.ui.parseColor
 import com.ledger.app.ui.t
 import com.ledger.app.util.relativeDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /* Hero — daily allowance, balance, stats, budget progress and the daily strip */
 @Composable
@@ -58,8 +65,12 @@ fun Hero(
     /* True while a sheet is covering the dashboard: the budget bar holds its old width so the
        climb to the new figure happens once the sheet closes and the bar is actually on screen. */
     progressFrozen: Boolean = false,
+    /* Counts or leaves out one "yyyy-MM" month in the "Saved to balance" figure. */
+    onToggleSavedMonth: (String) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
+    var showMonths by remember { mutableStateOf(false) }
+    val countedMonths = s.bankedByMonth.count { it.first !in s.prefs.savedMonthsExcluded }
     val accent = parseColor(s.theme.accent) ?: cs.primary
     val positive = parseColor(s.theme.positive) ?: cs.primary
     val warning = parseColor(s.theme.warning) ?: cs.primary
@@ -139,9 +150,15 @@ fun Hero(
                     StatBox(
                         t("hero.savedToBalance"),
                         myr(s.bankedSoFar),
-                        t("hero.leftoverBanked"),
+                        if (countedMonths < s.bankedByMonth.size) t(
+                            "hero.savedMonthsNote",
+                            "n" to countedMonths,
+                            "total" to s.bankedByMonth.size
+                        ) else t("hero.leftoverBanked"),
                         Modifier.weight(1f),
-                        valueColor = if (s.bankedSoFar < 0) negative else positive
+                        valueColor = if (s.bankedSoFar < 0) negative else positive,
+                        expanded = showMonths,
+                        onClick = { showMonths = !showMonths },
                     )
                 } else {
                     StatBox(
@@ -152,6 +169,10 @@ fun Hero(
                         valueColor = if (s.runningBalance < 0) negative else positive,
                     )
                 }
+            }
+            if (s.balancesOn && showMonths) {
+                Spacer(Modifier.height(8.dp))
+                SavedMonthsPicker(s, myr, positive, negative, onToggleSavedMonth)
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -363,16 +384,32 @@ private fun StatBox(
     value: String,
     note: String,
     modifier: Modifier = Modifier,
-    valueColor: Color? = null
+    valueColor: Color? = null,
+    /* Set for a stat that opens something below it; shows a chevron that flips while [expanded]. */
+    onClick: (() -> Unit)? = null,
+    expanded: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
         modifier
             .clip(RoundedCornerShape(12.dp))
             .background(innerSurfaceColor())
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(12.dp),
     ) {
-        Text(label, fontSize = 10.5.sp, letterSpacing = 0.4.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label, fontSize = 10.5.sp, letterSpacing = 0.4.sp, color = cs.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+            )
+            if (onClick != null) {
+                Icon(
+                    Icons.Outlined.KeyboardArrowDown, null,
+                    Modifier.size(14.dp).rotate(if (expanded) 180f else 0f),
+                    tint = cs.onSurfaceVariant
+                )
+            }
+        }
         Spacer(Modifier.height(3.dp))
         Text(
             value,
@@ -385,6 +422,60 @@ private fun StatBox(
         )
         Spacer(Modifier.height(2.dp))
         Text(note, fontSize = 10.sp, color = cs.onSurfaceVariant, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The months behind "Saved to balance", each one tapped to count it or leave it out. */
+@Composable
+private fun SavedMonthsPicker(
+    s: LedgerState,
+    myr: (Double) -> String,
+    positive: Color,
+    negative: Color,
+    onToggle: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val fmt = remember(s.prefs.lang) {
+        DateTimeFormatter.ofPattern("MMM yyyy", Locale.forLanguageTag(s.prefs.lang.ifEmpty { "en" }))
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(innerSurfaceColor())
+            .padding(12.dp)
+    ) {
+        Text(t("hero.savedMonthsTitle"), fontSize = 10.5.sp, letterSpacing = 0.4.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant)
+        Spacer(Modifier.height(2.dp))
+        Text(t("hero.savedMonthsHint"), fontSize = 10.sp, color = cs.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        ChipFlow {
+            s.bankedByMonth.forEach { (month, amount) ->
+                val on = month !in s.prefs.savedMonthsExcluded
+                val name = runCatching { YearMonth.parse(month).format(fmt) }.getOrDefault(month)
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, if (on) cs.outline else cs.outlineVariant, RoundedCornerShape(50))
+                        .background(if (on) cs.surface else Color.Transparent)
+                        .clickable { onToggle(month) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        name, fontSize = 12.sp,
+                        color = if (on) cs.onSurface else cs.onSurfaceVariant,
+                        textDecoration = if (on) null else TextDecoration.LineThrough,
+                    )
+                    Text(
+                        myr(amount), fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+                        color = if (!on) cs.onSurfaceVariant else if (amount < 0) negative else positive,
+                        textDecoration = if (on) null else TextDecoration.LineThrough,
+                    )
+                }
+            }
+        }
     }
 }
 
