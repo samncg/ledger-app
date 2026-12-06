@@ -11,6 +11,10 @@
 > splash-screen and blur-system work was carried forward into `v0.1.6` at the owner's request.
 > Its remaining entries keep their original 0.1.5 label and are otherwise unchanged.
 
+## Unreleased
+
+- Added (web): **Split a bill** — the Android bill splitter, now on the web: a "Split bill" link on Log a spend opens the same by-hand splitter (friends, items and who had each, split evenly, service charge, SST on subtotal + service, discount, 5-sen rounding, shares in whole cents that add up, who owes the payer). "Share summary" uses the system share sheet where there is one and otherwise copies the text; "Log my share" logs your part tagged `split`. Recent friends stay in this browser (`ledger-split-friends`, not synced). Same maths as `util/Split.kt` in `src/lib/split.js`, checked by `scripts/check-split.mjs` (11 cases); 42 `split.*` strings in all seven languages (two web-only, for copying).
+
 ## v0.1.11
 
 A private, local-first budgeting app that tracks your daily allowance and banks whatever you don't spend.

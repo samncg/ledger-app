@@ -37,6 +37,7 @@ import Toast from './Toast';
 import LockScreen from './LockScreen';
 import WeatherEffect from './WeatherEffect';
 import LogCard from './cards/LogCard';
+import SplitCard from './cards/SplitCard';
 import BreakdownCard from './cards/BreakdownCard';
 import TrendCard from './cards/TrendCard';
 import HistoryCard from './cards/HistoryCard';
@@ -1203,6 +1204,14 @@ export default function App(){
       ?t('toast.loggedTravel',{foreign:fmt(raw,travel.currency),amount:MYR(val),category:catLabel})
       :t('toast.logged',{amount:MYR(val),category:catLabel}),"success");
   };
+  /* Split a bill: logs only my share as a spend today, tagged "split" (home currency). */
+  const[splitting,setSplitting]=useState(false);
+  const addSplitShare=(share,cat,splitNote)=>{
+    const val=Math.round(share*100)/100;if(!(val>0))return;
+    persistExpenses([...expenses,{id:uid(),date:today,amount:val,categories:[cat],category:cat,note:splitNote,receipt:null,tags:['split']}]);
+    const catLabel=cats.find(c=>c.id===cat)?.label||cat;
+    showToast(t('toast.logged',{amount:MYR(val),category:catLabel}),"success");
+  };
   const startEdit=e=>{
     const ec=expCats(e);setEditingId(e.id);
     /* Show the foreign figure when editing an entry that was logged abroad. */
@@ -1602,7 +1611,9 @@ export default function App(){
     tags,addTag,removeTag,
   };
   const cardMap={
-    log:<LogCard {...logProps} cur={cur}/>,
+    log:splitting&&!editingId
+      ?<SplitCard cats={cats} cur={cur} onBack={()=>setSplitting(false)} onLogShare={addSplitShare} showToast={showToast}/>
+      :<LogCard {...logProps} cur={cur} onSplit={editingId?undefined:()=>setSplitting(true)}/>,
     breakdown:<BreakdownCard
       cats={cats} catBudgets={catBudgets} catBudgetEdit={catBudgetEdit} catBudgetDraft={catBudgetDraft}
       startCatBudgetEdit={startCatBudgetEdit} setCatBudgetField={setCatBudgetField} saveCatBudgets={saveCatBudgets}

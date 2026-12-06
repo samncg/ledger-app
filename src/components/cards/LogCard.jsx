@@ -8,7 +8,7 @@ export default function LogCard({
   cats,cur,editingId,amount,setAmount,note,setNote,entryDate,setEntryDate,today,
   selCats,toggleSelCat,frequentEntries,applyFrequent,addExpense,updateExpense,cancelEdit,addFormRef,
   receipt,onReceiptFile,onRemoveReceipt,onViewReceipt,
-  tags=[],addTag,removeTag,
+  tags=[],addTag,removeTag,onSplit,
 }){
   const receiptRef=useRef(null);
   const [tagDraft,setTagDraft]=useState('');
@@ -25,7 +25,12 @@ export default function LogCard({
           <span className="card-title-icon"><I.Wallet/></span>
           {editingId?t('log.edit'):t('log.title')}
         </span>
-        {editingId?<span className="edit-badge">{t('log.editing')}</span>:<span className="kbd">⌘N</span>}
+        {editingId?<span className="edit-badge">{t('log.editing')}</span>:(
+          <span style={{display:'inline-flex',alignItems:'center',gap:10}}>
+            {onSplit&&<button type="button" className="link-btn" onClick={onSplit}>{t('split.open')}</button>}
+            <span className="kbd">⌘N</span>
+          </span>
+        )}
       </div>
 
       {!editingId&&frequentEntries.length>0&&(
