@@ -1,5 +1,6 @@
 package com.ledger.app
 
+import com.ledger.app.ui.Strings
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -74,6 +75,11 @@ class MainActivity : ComponentActivity() {
     private var notifLauncher: ActivityResultLauncher<String>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        /* Initialise the translations here, on the main thread before the view model or any UI
+           exists. Left to first use, a background state derivation (which formats dates through
+           t()) could create the language state after the splash screen's snapshot was taken, and
+           the splash then crashed reading it. */
+        Strings.currentLang()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 

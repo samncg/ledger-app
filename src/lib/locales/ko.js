@@ -57,6 +57,11 @@ export default {
   'history.returnToBalance':'잔액으로 되돌리기',
   'history.piggyIn':'{name}에 저금',
   'history.piggyOut':'{name}에서 꺼냄',
+  'date.today': '오늘',
+  'date.yesterday': '어제',
+  'date.tomorrow': '내일',
+  'date.daysAgo': '{n}일 전',
+  'date.thisWeek': '이번 주',
 
   'hero.dailyAllowance':'일일 허용액',
   'hero.billsSetAside':'청구서용 {amount} 확보',

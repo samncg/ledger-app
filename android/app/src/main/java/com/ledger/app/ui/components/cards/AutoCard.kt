@@ -40,6 +40,7 @@ import com.ledger.app.ui.LedgerState
 import com.ledger.app.ui.LedgerViewModel
 import com.ledger.app.ui.components.AppTextField
 import com.ledger.app.ui.components.Btn
+import com.ledger.app.ui.components.BUBBLE_SIZE
 import com.ledger.app.ui.components.CardContainer
 import com.ledger.app.ui.components.EmptyState
 import com.ledger.app.ui.components.SelectField
@@ -69,6 +70,8 @@ fun AutoCard(vm: LedgerViewModel, s: LedgerState) {
         title = t("card.auto.title"),
         icon = Icons.Outlined.Bolt,
         count = if (s.recurring.isNotEmpty()) "(${s.recurring.size})" else null,
+        /* This card heads its page, under the Settings bubble's corner (unless left-handed). */
+        trailingClearance = if (s.prefs.leftHanded) 0.dp else BUBBLE_SIZE,
         trailing = if (s.recurring.isNotEmpty()) {
             {
                 Text(
@@ -106,18 +109,25 @@ fun AutoCard(vm: LedgerViewModel, s: LedgerState) {
                 options = FREQ_OPTIONS.map { (k, _) -> k to autoFreqLabel(k) },
                 onChange = { autoFreq = it },
             )
-            /* "Every N days": the N, e.g. 28 or 30 for a prepaid phone plan. */
+            /* "Every N days": the N, e.g. 28 or 30 for a prepaid phone plan. It takes the date's
+               place, and the date moves to its own line: three fields squeezed the frequency
+               down to "Every I". */
             if (autoFreq == "days") {
                 AppTextField(
                     value = autoEvery,
                     onChange = { v -> autoEvery = v.filter { it.isDigit() }.take(3) },
-                    modifier = Modifier.weight(0.6f),
+                    modifier = Modifier.weight(1f),
                     placeholder = t("card.auto.daysPlaceholder"),
                     mono = true,
                     numeric = true,
                 )
+            } else {
+                DateField(value = autoStart, onChange = { autoStart = it }, modifier = Modifier.weight(1f))
             }
-            DateField(value = autoStart, onChange = { autoStart = it }, modifier = Modifier.weight(1f))
+        }
+        if (autoFreq == "days") {
+            Spacer(Modifier.height(8.dp))
+            DateField(value = autoStart, onChange = { autoStart = it }, modifier = Modifier.fillMaxWidth())
         }
         /* How a bill counts: all on its day, or spread over the days it pays for. */
         Spacer(Modifier.height(8.dp))
@@ -162,7 +172,8 @@ fun AutoCard(vm: LedgerViewModel, s: LedgerState) {
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "${ruleFreqLabel(r)} · ${fmt(r.amount, s.cur)} · ${cat?.label ?: r.category}",
+                            /* Amount first: a long frequency ("Every 30 days") used to push it into the ellipsis. */
+                            "${fmt(r.amount, s.cur)} · ${cat?.label ?: r.category}",
                             fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
@@ -176,7 +187,8 @@ fun AutoCard(vm: LedgerViewModel, s: LedgerState) {
                             )
                         }
                         Text(
-                            t("card.auto.started", "date" to relativeDate(r.start, s.today), "next" to vm.nextRun(r)) +
+                            ruleFreqLabel(r) + " · " +
+                                t("card.auto.started", "date" to relativeDate(r.start, s.today), "next" to vm.nextRun(r)) +
                                     (allocTag(r.alloc)?.let { " · $it" } ?: ""),
                             fontSize = 10.5.sp, color = cs.onSurfaceVariant,
                         )

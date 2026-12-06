@@ -25,6 +25,7 @@ import com.ledger.app.ui.LedgerState
 import com.ledger.app.ui.LedgerViewModel
 import com.ledger.app.ui.components.AppTextField
 import com.ledger.app.ui.components.Btn
+import com.ledger.app.ui.components.BUBBLE_SIZE
 import com.ledger.app.ui.components.CardContainer
 import com.ledger.app.ui.components.CatChip
 import com.ledger.app.ui.components.ChipFlow
@@ -62,6 +63,8 @@ fun LogCard(vm: LedgerViewModel, s: LedgerState) {
         trailing = if (vm.editingId != null) {
             { SmallChip(t("log.editing")) }
         } else null,
+        /* The sheet's back bubble floats over this corner (unless left-handed). */
+        trailingClearance = if (s.prefs.leftHanded) 0.dp else BUBBLE_SIZE,
     ) {
         if (vm.editingId == null && s.expenses.isEmpty()) {
             SectionDesc(t("log.welcomeFirst"))

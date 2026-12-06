@@ -105,7 +105,7 @@ export default function HistoryCard({
                         <div className="tx-cat">{into?t('history.piggyIn',{name:e.piggyName}):t('history.piggyOut',{name:e.piggyName})}</div>
                       </div>
                       <span className="tx-date">{relativeDate(e.date,today)}</span>
-                      <span className="tx-amount" style={{color:into?'var(--positive)':'var(--warning)'}}>{into?'+':''}{MYR(e.amount)}</span>
+                      <span className="tx-amount" style={{color:into?'var(--positive)':'var(--warning)'}}>{into?'+':'−'}{MYR(Math.abs(e.amount))}</span>
                     </div>
                   );
                 }
@@ -118,7 +118,7 @@ export default function HistoryCard({
                         {e.note&&<div className="tx-note">{e.note}</div>}
                       </div>
                       <span className="tx-date">{relativeDate(e.date,today)}</span>
-                      <span className="tx-amount" style={{color:e.amount>=0?'var(--positive)':'var(--warning)'}}>{e.amount>=0?'+':''}{MYR(e.amount)}</span>
+                      <span className="tx-amount" style={{color:e.amount>=0?'var(--positive)':'var(--warning)'}}>{e.amount>=0?'+':'−'}{MYR(Math.abs(e.amount))}</span>
                       <div className="tx-actions">
                         <button className="tx-action-btn danger" onClick={()=>removeTopUp(e.id)} title={t('common.removeTransfer')}><I.Trash/></button>
                       </div>

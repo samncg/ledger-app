@@ -57,6 +57,11 @@ export default {
   'history.returnToBalance': 'คืนสู่ยอดคงเหลือ',
   'history.piggyIn': 'เข้า {name}',
   'history.piggyOut': 'ออกจาก {name}',
+  'date.today': 'วันนี้',
+  'date.yesterday': 'เมื่อวาน',
+  'date.tomorrow': 'พรุ่งนี้',
+  'date.daysAgo': '{n} วันก่อน',
+  'date.thisWeek': 'สัปดาห์นี้',
 
   'hero.dailyAllowance': 'วงเงินรายวัน',
   'hero.billsSetAside': 'กันไว้สำหรับบิล {amount}',

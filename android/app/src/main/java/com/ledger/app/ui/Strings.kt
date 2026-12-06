@@ -1,6 +1,7 @@
 package com.ledger.app.ui
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import com.ledger.app.ui.locales.ES_STRINGS
 import com.ledger.app.ui.locales.JA_STRINGS
 import com.ledger.app.ui.locales.KO_STRINGS
@@ -95,6 +96,11 @@ object Strings {
         "history.returnToBalance" to "Return to balance",
         "history.piggyIn" to "Into {name}",
         "history.piggyOut" to "Out of {name}",
+        "date.today" to "Today",
+        "date.yesterday" to "Yesterday",
+        "date.tomorrow" to "Tomorrow",
+        "date.daysAgo" to "{n}d ago",
+        "date.thisWeek" to "This week",
 
         /* Hero */
         "hero.dailyAllowance" to "Daily allowance",
@@ -225,7 +231,11 @@ object Strings {
     /* Held in Compose snapshot state so that any composable calling t() during composition
        automatically recomposes when the language changes — even one whose own parameters
        didn't change (the always-visible nav bar, for instance). */
-    private var lang = mutableStateOf("en")
+    /* Created in the global snapshot: this object is initialised on first use, which can happen
+       inside another snapshot (state derivation on a background thread). A state created there
+       belongs to that snapshot, and the splash screen reading it crashed the app at launch with
+       "Reading a state that was created after the snapshot was taken". */
+    private val lang = Snapshot.global { mutableStateOf("en") }
 
     fun setLang(l: String) {
         lang.value = if (DICTS.containsKey(l)) l else "en"

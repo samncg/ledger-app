@@ -57,6 +57,11 @@ export default {
   'history.returnToBalance': 'Volver al saldo',
   'history.piggyIn': 'A {name}',
   'history.piggyOut': 'De {name}',
+  'date.today': 'Hoy',
+  'date.yesterday': 'Ayer',
+  'date.tomorrow': 'Mañana',
+  'date.daysAgo': 'hace {n} d',
+  'date.thisWeek': 'Esta semana',
 
   'hero.dailyAllowance': 'Asignación diaria',
   'hero.billsSetAside': '{amount} reservado para facturas',

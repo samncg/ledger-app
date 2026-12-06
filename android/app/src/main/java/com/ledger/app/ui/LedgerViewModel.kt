@@ -606,7 +606,10 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             topUpTotal = topUpTotal, effectiveMonthlyBudget = effectiveMonthlyBudget, dailyBudget = dailyBudget,
             baseDailyBudget = baseDaily, reservedToday = reservedToday, reservedPeriod = reservedPeriod,
             dayCells = dayCells, elapsedDays = elapsedDays, runningBalance = runningBalance,
-            todaySpent = todaySpent, todayRemaining = todayRemaining, bankedSoFar = bankedSoFar,
+            todaySpent = todaySpent, todayRemaining = todayRemaining,
+            /* The not-yet-allocated rest of a spread bill already left the account, so it is
+               not leftover saved — the same amount the bank balance takes off. */
+            bankedSoFar = bankedSoFar - unallocated,
             bankBalance = bankBalance, heroLabel = heroLabel, heroValue = heroValue,
             piggyPct = piggyPct,
             periodSpent = periodSpent, budgetPctFull = budgetPctFull, avgDailySpend = avgDailySpend,

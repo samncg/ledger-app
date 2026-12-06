@@ -65,10 +65,10 @@ export default function AutoCard({
               <div className="tx-row" key={r.id} style={{opacity:r.active?1:.45}}>
                 <span className="tx-glyph">{cat?.glyph||'◌'}</span>
                 <div className="tx-main">
-                  <div className="tx-cat">{ruleFreq(r)} · {MYR(r.amount)} · {cat?.label||r.category}</div>
+                  <div className="tx-cat">{MYR(r.amount)} · {cat?.label||r.category}</div>
                   {r.note&&<div className="tx-note">{r.note}</div>}
                   <div className="auto-rule-note">
-                    {t('card.auto.started',{date:relativeDate(r.start,today),next:nextRun(r)})}
+                    {ruleFreq(r)} · {t('card.auto.started',{date:relativeDate(r.start,today),next:nextRun(r)})}
                     {ALLOC_TAGS[r.alloc]&&` · ${t(ALLOC_TAGS[r.alloc])}`}
                   </div>
                 </div>

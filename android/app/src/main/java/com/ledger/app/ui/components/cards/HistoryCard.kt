@@ -58,6 +58,7 @@ import com.ledger.app.ui.HistoryEntry
 import com.ledger.app.ui.LedgerState
 import com.ledger.app.ui.LedgerViewModel
 import com.ledger.app.ui.components.AppTextField
+import com.ledger.app.ui.components.BUBBLE_SIZE
 import com.ledger.app.ui.components.CardContainer
 import com.ledger.app.ui.components.CatChip
 import com.ledger.app.ui.components.ChipFlow
@@ -136,6 +137,8 @@ fun HistoryCard(
         title = t("history.title"),
         icon = Icons.Outlined.History,
         count = if (totalCount > 0) "($totalCount)" else null,
+        /* This card heads its page, under the Settings bubble's corner (unless left-handed). */
+        trailingClearance = if (s.prefs.leftHanded) 0.dp else BUBBLE_SIZE,
         trailing = if (totalCount > 0) {
             {
                 Text(
@@ -408,7 +411,9 @@ private fun HistoryRow(
                 )
             } else {
                 Text(
-                    (if (e.type == "topup" && e.amount >= 0) "+" else "") + fmt(e.amount, s.cur),
+                    /* Transfers carry their sign up front like the piggy rows ("−RM 50.00", not "RM -50.00"). */
+                    if (e.type == "topup") (if (e.amount >= 0) "+" else "−") + fmt(Math.abs(e.amount), s.cur)
+                    else fmt(e.amount, s.cur),
                     fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
                     color = if (e.type == "topup") (if (e.amount >= 0) positive else warning) else cs.onSurface,
                 )
@@ -465,7 +470,7 @@ private fun PiggyHistoryRow(s: LedgerState, e: HistoryEntry, positive: Color, wa
         Column(horizontalAlignment = Alignment.End) {
             Text(relativeDate(e.date, s.today), fontSize = 10.5.sp, color = cs.onSurfaceVariant)
             Text(
-                (if (into) "+" else "") + fmt(e.amount, s.cur),
+                (if (into) "+" else "−") + fmt(Math.abs(e.amount), s.cur),
                 fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
                 color = tone,
             )

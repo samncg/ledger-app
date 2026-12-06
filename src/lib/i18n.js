@@ -74,6 +74,11 @@ const EN = {
   'history.returnToBalance':'Return to balance',
   'history.piggyIn':'Into {name}',
   'history.piggyOut':'Out of {name}',
+  'date.today':'Today',
+  'date.yesterday':'Yesterday',
+  'date.tomorrow':'Tomorrow',
+  'date.daysAgo':'{n}d ago',
+  'date.thisWeek':'This week',
 
   /* Hero */
   'hero.dailyAllowance':'Daily allowance',

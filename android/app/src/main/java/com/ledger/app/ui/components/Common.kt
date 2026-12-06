@@ -88,6 +88,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -350,7 +351,12 @@ fun AppTextField(
             fontFamily = FontFamily.Monospace,
             fontSize = 13.sp
         ) else TextStyle(fontSize = 13.sp),
-        keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
+        /* Ask for a Done action whenever there is an onDone: left at Default, Enter did nothing
+           (e.g. "Add a tag and press Enter"). */
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text,
+            imeAction = if (onDone != null) ImeAction.Done else ImeAction.Default,
+        ),
         keyboardActions = if (onDone != null) KeyboardActions(onDone = { onDone() }) else KeyboardActions.Default,
         shape = RoundedCornerShape(10.dp),
         colors = OutlinedTextFieldDefaults.colors(
@@ -784,6 +790,9 @@ fun CardContainer(
     icon: ImageVector? = null,
     count: String? = null,
     trailing: (@Composable () -> Unit)? = null,
+    /* Space kept after [trailing], so a header action on a page's first card isn't hidden
+       under the floating Settings bubble. */
+    trailingClearance: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -811,6 +820,7 @@ fun CardContainer(
                     if (count != null) Text(count, fontSize = 11.5.sp, color = cs.onSurfaceVariant)
                 }
                 trailing?.invoke()
+                if (trailing != null && trailingClearance > 0.dp) Spacer(Modifier.width(trailingClearance))
             }
             Spacer(Modifier.height(12.dp))
             content()
@@ -821,7 +831,14 @@ fun CardContainer(
 /* ─── Toast overlay ─── */
 
 @Composable
-fun ToastOverlay(toast: com.ledger.app.ui.ToastMsg?, dotColor: Color, onDismiss: () -> Unit) {
+fun ToastOverlay(
+    toast: com.ledger.app.ui.ToastMsg?,
+    dotColor: Color,
+    onDismiss: () -> Unit,
+    /* Room kept clear at each end, so the toast stops short of a floating corner bubble. */
+    reserveStart: Dp = 0.dp,
+    reserveEnd: Dp = 0.dp,
+) {
     val cs = MaterialTheme.colorScheme
     val coroutineScope = rememberCoroutineScope()
     // `toast` is nulled the instant it starts exiting, so remember the last non-null one
@@ -840,7 +857,7 @@ fun ToastOverlay(toast: com.ledger.app.ui.ToastMsg?, dotColor: Color, onDismiss:
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(start = 16.dp + reserveStart, end = 16.dp + reserveEnd, top = 12.dp, bottom = 12.dp)
                     .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                     .alpha((1f - (abs(offsetX.value) / 350f)).coerceIn(0f, 1f))
                     .pointerInput(item.id) {

@@ -11,6 +11,33 @@
 > splash-screen and blur-system work was carried forward into `v0.1.6` at the owner's request.
 > Its remaining entries keep their original 0.1.5 label and are otherwise unchanged.
 
+## v0.1.10
+
+A private, local-first budgeting app that tracks your daily allowance and banks whatever you don't spend.
+
+A fix-up release after testing 0.1.9 on a real phone: a launch crash, glass cards that went grey on dark themes, a wrong "Saved to balance" figure with spread bills, and a batch of layout fixes.
+
+### 🔧 Improvements
+- **Glass cards stay dark on dark themes** — with *Liquid glass screens* and *Glass the inside cards* on, Log a spend and the other glass cards no longer turn into a flat grey slab; they get the same dark-theme treatment the bottom bar got in 0.1.9. (Android)
+- **Dates follow the app language** — "Today", "Yesterday", "Tomorrow", "3d ago" and History's "This week" header were always English; they are now translated in all seven languages.
+- **Automation rows lead with the amount** — "RM 25.00 · Shopping", with the frequency on the line below, so a long "Every 30 days" no longer cuts the amount off.
+
+### 🐛 Fixes
+- **The app could crash at launch** while the splash screen was showing. (Android)
+- **"Saved to balance" no longer counts the unpaid rest of a spread bill as savings** — e.g. it read RM 23.33 too high two days into a RM 25 phone plan spread over 30 days. The balance itself was always right.
+- **Pressing Enter adds a tag** ("Add a tag and press Enter" did nothing). (Android)
+- **Nothing hides under the floating Settings / back bubble any more** — "Run now" (Automations), "Reset filters" (History), the "Editing" badge and toast messages now keep clear of it, including in left-handed mode. (Android)
+- **Piggy bank layout** — Break no longer runs off the card, and the withdraw amount box is no longer squeezed so narrow its digits stack. (Android)
+- **"Every N days" form** — the frequency box no longer shrinks to "Every I"; the start date moves to its own line. (Android)
+- **Signs in History** — piggy bank withdrawals and Move money transfers read "−RM 50.00" instead of "RM -50.00".
+
+### 📋 Change log
+- Fixed: **basic features, tested on a phone** — (Android) the app could crash at launch with "Reading a state that was created after the snapshot was taken": the translations were set up on first use, which a background thread could reach after the splash screen started; they are now set up first thing in `MainActivity.onCreate` (and in the global snapshot); (Android) glass cards on dark themes no longer turn into a flat grey slab (most visible on Log a spend with *Liquid glass screens* + *Glass the inside cards*) — they get the dark-theme grading the bottom bar got in 0.1.9; (Android) Enter now adds a tag (and confirms other fields with a Done action) instead of doing nothing; (Android) the "Editing" badge on Edit spend no longer hides under the back bubble; dates now follow the app language — "Today", "Yesterday", "Tomorrow", "Nd ago" and History's "This week" header were hard-coded English (five new `date.*` strings in all seven languages); Move money transfers in History read "−RM 50.00" instead of "RM -50.00". Web and Android unless marked.
+- Fixed (Android): **layout bugs found testing 0.1.9 on a phone** — the piggy bank's Break button ran off the card once Withdraw was added (the buttons now wrap), and in withdraw mode the amount box was squeezed until its "20" stacked vertically (it now has its own line); choosing *Every N days* squeezed the frequency box to "Every I" (the start date now moves to its own line); an automation's amount was cut off as "RM 25...." behind the longer frequency (rows now read "RM 25.00 · Shopping" with the frequency on the line below, on the web too); "Run now" (Automations) and "Reset filters" (History) sat under the floating Settings bubble, so tapping them opened Settings, and toasts ran their text under it — both now keep clear of the bubble's corner, following left-handed mode; a piggy bank withdrawal in History read "RM -50.00" and now reads "−RM 50.00" like the "+RM" deposits (web too).
+- Fixed: **"Saved to balance" no longer counts the unpaid rest of a spread bill as savings** — once a bill was spread, the tile added the part of it not yet taken out of the daily allowances back in (e.g. RM 23.33 of a RM 25 phone plan two days into its 30-day window), so it read higher than the money actually banked. It now takes that rest off, the same way the bank balance already did; the balance itself was always right. Web and Android.
+
+---
+
 ## v0.1.9
 
 A private, local-first budgeting app that tracks your daily allowance and banks whatever you don't spend.

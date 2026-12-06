@@ -57,6 +57,11 @@ export default {
   'history.returnToBalance': '残高に戻す',
   'history.piggyIn': '{name}へ',
   'history.piggyOut': '{name}から',
+  'date.today': '今日',
+  'date.yesterday': '昨日',
+  'date.tomorrow': '明日',
+  'date.daysAgo': '{n}日前',
+  'date.thisWeek': '今週',
 
   'hero.dailyAllowance': '1日の使える額',
   'hero.billsSetAside': '請求用に {amount} を確保',

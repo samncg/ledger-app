@@ -1,4 +1,5 @@
 import { CURRENCIES } from './constants';
+import { t } from './i18n';
 
 /* ═══════════════════════════════════════════
    HELPERS
@@ -18,17 +19,17 @@ export const firstOfMonthKey=(d=new Date())=>`${d.getFullYear()}-${pad2(d.getMon
 export const dayDiff=(a,b)=>{const da=new Date(a+"T00:00:00");const db=new Date(b+"T00:00:00");return Math.round((db-da)/86400000)};
 export const relativeDate=(dateStr,today)=>{
   const diff=dayDiff(today,dateStr);
-  if(diff===0)return"Today";
-  if(diff===-1)return"Yesterday";
-  if(diff===1)return"Tomorrow";
-  if(diff>-7&&diff<0)return`${Math.abs(diff)}d ago`;
+  if(diff===0)return t('date.today');
+  if(diff===-1)return t('date.yesterday');
+  if(diff===1)return t('date.tomorrow');
+  if(diff>-7&&diff<0)return t('date.daysAgo',{n:Math.abs(diff)});
   return dateStr.slice(5).replace("-","/");
 };
 export const groupLabel=(dateStr,today)=>{
   const diff=dayDiff(today,dateStr);
-  if(diff===0)return"Today";
-  if(diff===-1)return"Yesterday";
-  if(diff>=-6&&diff<0)return"This week";
+  if(diff===0)return t('date.today');
+  if(diff===-1)return t('date.yesterday');
+  if(diff>=-6&&diff<0)return t('date.thisWeek');
   const d=new Date(dateStr+"T00:00:00");
   return d.toLocaleDateString(undefined,{month:'long',year:'numeric'});
 };

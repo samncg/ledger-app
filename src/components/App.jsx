@@ -1702,7 +1702,7 @@ export default function App(){
               reservedToday={reservedToday} todaySpent={todaySpent} runningBalance={runningBalance} avgDailySpend={avgDailySpend} daysOver={daysOver}
               projectedTotal={projectedTotal} projectedDelta={projectedDelta} budgetPctFull={budgetPctFull}
               periodSpent={periodSpent} dayCells={dayCells} theme={theme} today={today}
-              relativeDate={relativeDate} elapsedDays={elapsedDays} bankedSoFar={bankedSoFar}
+              relativeDate={relativeDate} elapsedDays={elapsedDays} bankedSoFar={bankedSoFar-unallocated}
               progressFrozen={showDrawer||showSetup||showTopUp||showCmd}
             />
             <div className="cards-stack">

@@ -61,6 +61,11 @@ val ZH_STRINGS: Map<String, String> = mapOf(
     "history.returnToBalance" to "退回余额",
     "history.piggyIn" to "存入{name}",
     "history.piggyOut" to "从{name}取出",
+    "date.today" to "今天",
+    "date.yesterday" to "昨天",
+    "date.tomorrow" to "明天",
+    "date.daysAgo" to "{n}天前",
+    "date.thisWeek" to "本周",
 
     "hero.dailyAllowance" to "每日额度",
     "hero.billsSetAside" to "已为账单预留 {amount}",

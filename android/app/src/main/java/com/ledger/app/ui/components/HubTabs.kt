@@ -151,7 +151,7 @@ val HUB_PAGE_CLEARANCE = 16.dp
 val HUB_BOTTOM_INSET = 132.dp
 
 /** The round bubbles are the same size as the pill's height. */
-private val BUBBLE_SIZE = 58.dp
+internal val BUBBLE_SIZE = 58.dp
 
 /** Room at the top of a page for the floating Settings bubble. */
 @Composable

@@ -47,6 +47,7 @@ import com.ledger.app.ui.LedgerState
 import com.ledger.app.ui.LedgerViewModel
 import com.ledger.app.ui.components.AppTextField
 import com.ledger.app.ui.components.Btn
+import com.ledger.app.ui.components.ChipFlow
 import com.ledger.app.ui.components.CardContainer
 import com.ledger.app.ui.components.innerSurfaceColor
 import com.ledger.app.ui.components.FieldLabel
@@ -404,16 +405,18 @@ fun PiggyCard(vm: LedgerViewModel, s: LedgerState) {
                 )
                 Spacer(Modifier.height(10.dp))
                 if (addOpen) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppTextField(
-                            value = piggyAmount,
-                            onChange = { piggyAmount = it },
-                            mono = true,
-                            numeric = true,
-                            placeholder = "20",
-                            modifier = Modifier.weight(1f),
-                            onDone = { submitMove() },
-                        )
+                    /* The amount gets its own line: beside "Withdraw" the column is too narrow for it. */
+                    AppTextField(
+                        value = piggyAmount,
+                        onChange = { piggyAmount = it },
+                        mono = true,
+                        numeric = true,
+                        placeholder = "20",
+                        modifier = Modifier.fillMaxWidth(),
+                        onDone = { submitMove() },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Btn(
                             if (moveIn) t("card.piggy.add") else t("card.piggy.withdraw"),
                             onClick = { submitMove() },
@@ -428,7 +431,8 @@ fun PiggyCard(vm: LedgerViewModel, s: LedgerState) {
                         )
                     }
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    /* Wraps, so Break drops to a second line instead of running off a narrow card. */
+                    ChipFlow {
                         Btn(
                             t("card.piggy.add"),
                             onClick = { moveIn = true; addOpen = true },

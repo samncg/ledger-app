@@ -30,6 +30,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.ledger.app.ui.LedgerState
 import com.ledger.app.ui.LedgerViewModel
+import com.ledger.app.ui.components.BUBBLE_SIZE
 import com.ledger.app.ui.components.BudgetDrawer
 import com.ledger.app.ui.components.ConfirmDialog
 import com.ledger.app.ui.components.DrawerScrim
@@ -215,6 +216,9 @@ fun DashboardScreen(
                     else -> parseColor(s.theme.accent) ?: cs.primary
                 },
                 onDismiss = vm::dismissToast,
+                /* The Settings bubble floats in a top corner above this layer; keep its text clear of it. */
+                reserveStart = if (s.prefs.leftHanded) BUBBLE_SIZE + 8.dp else 0.dp,
+                reserveEnd = if (s.prefs.leftHanded) 0.dp else BUBBLE_SIZE + 8.dp,
             )
 
             ConfirmDialog(vm.confirm)

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInput
@@ -83,6 +84,13 @@ val LocalGlassPerformance = staticCompositionLocalOf { HazePerformanceMode.Defau
 /** How far the glass elements float above the content, i.e. the drop shadow they cast. */
 internal val GlassLift = 6.dp
 
+/** Card glass on a dark theme: the least tint, and the shine, ambient lift and white point
+(the bar's dark values; see HubTabs.kt). */
+private const val CARD_DARK_MIN_TINT = 0.3f
+private const val CARD_DARK_SPECULAR = 0.3f
+private const val CARD_DARK_AMBIENT = 0.1f
+private const val CARD_DARK_WHITE_POINT = 0.1f
+
 /**
  * Translate the app's [GlassStyle] settings into an immutable Haze [HazeGlassStyle].
  *
@@ -105,8 +113,13 @@ internal fun rememberHazeGlassStyle(
     val refraction = (refractionOverride ?: style.refraction.toFloat()).coerceIn(0f, 40f)
     val height = (refractionHeightOverride ?: style.refractionHeight.toFloat()).coerceIn(0f, 40f)
     val chroma = style.chromaticAberration.coerceIn(0f, 1f)
-    val alpha = (style.opacity.coerceIn(20, 100) / 100f) * tintScale
-    return remember(shape, containerColor, blurDp, refraction, height, chroma, alpha) {
+    /* On a dark theme the material's default grading (white point, contrast, shine, ambient
+       lift) pulls the dark scene behind a card up into a flat grey slab — the same fix the bars
+       got: tone those down and keep a minimum tint. Light themes keep the material's own look. */
+    val dark = containerColor.luminance() < 0.5f
+    val alpha = ((style.opacity.coerceIn(20, 100) / 100f) * tintScale)
+        .let { if (dark) maxOf(it, CARD_DARK_MIN_TINT) else it }
+    return remember(shape, containerColor, blurDp, refraction, height, chroma, alpha, dark) {
         HazeGlassStyle {
             shape(shape)
             tint(containerColor.copy(alpha = alpha.coerceIn(0f, 1f)))
@@ -121,8 +134,12 @@ internal fun rememberHazeGlassStyle(
             chromaticAberrationMode(
                 if (chroma > 0.001f) ChromaticAberrationMode.Full else ChromaticAberrationMode.Simple
             )
-            specularIntensity(0.5f)
-            ambientResponse(0.2f)
+            specularIntensity(if (dark) CARD_DARK_SPECULAR else 0.5f)
+            ambientResponse(if (dark) CARD_DARK_AMBIENT else 0.2f)
+            if (dark) {
+                whitePoint(CARD_DARK_WHITE_POINT)
+                contrast(0f)
+            }
             /* The dark shape-following rim that gives the glass its edge — the "lift". */
             edgeShadow(Color.Black.copy(alpha = 0.16f))
             edgeSoftness(1.dp)

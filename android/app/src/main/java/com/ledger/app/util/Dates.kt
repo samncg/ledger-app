@@ -1,5 +1,6 @@
 package com.ledger.app.util
 
+import com.ledger.app.ui.t
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -44,10 +45,10 @@ fun dayDiff(a: String, b: String): Long = ChronoUnit.DAYS.between(parseDate(a), 
 fun relativeDate(dateStr: String, today: String): String {
     val diff = dayDiff(today, dateStr)
     return when {
-        diff == 0L -> "Today"
-        diff == -1L -> "Yesterday"
-        diff == 1L -> "Tomorrow"
-        diff > -7 && diff < 0 -> "${-diff}d ago"
+        diff == 0L -> t("date.today")
+        diff == -1L -> t("date.yesterday")
+        diff == 1L -> t("date.tomorrow")
+        diff > -7 && diff < 0 -> t("date.daysAgo", "n" to -diff)
         else -> dateStr.substring(5).replace("-", "/")
     }
 }
@@ -55,9 +56,9 @@ fun relativeDate(dateStr: String, today: String): String {
 fun groupLabel(dateStr: String, today: String): String {
     val diff = dayDiff(today, dateStr)
     return when {
-        diff == 0L -> "Today"
-        diff == -1L -> "Yesterday"
-        diff >= -6 && diff < 0 -> "This week"
+        diff == 0L -> t("date.today")
+        diff == -1L -> t("date.yesterday")
+        diff >= -6 && diff < 0 -> t("date.thisWeek")
         else -> parseDate(dateStr).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
     }
 }

@@ -57,6 +57,11 @@ export default {
   'history.returnToBalance': '退回余额',
   'history.piggyIn': '存入{name}',
   'history.piggyOut': '从{name}取出',
+  'date.today': '今天',
+  'date.yesterday': '昨天',
+  'date.tomorrow': '明天',
+  'date.daysAgo': '{n}天前',
+  'date.thisWeek': '本周',
 
   'hero.dailyAllowance': '每日额度',
   'hero.billsSetAside': '已为账单预留 {amount}',
