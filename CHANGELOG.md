@@ -13,10 +13,33 @@
 
 ## Unreleased
 
+## v0.1.13-beta.1
+
+A private, local-first budgeting app that tracks your daily allowance and banks whatever you don't spend.
+
+**Pre-release for real-life testing.** Ledger can now read your Touch 'n Go payment alerts and log them for you. Built on 0.1.12. Android only.
+
+### ✨ What's New
+- **Payment capture** — turn it on in Settings → Prefs → Payment capture. Tap **Turn on notification access**, then tick **Touch 'n Go eWallet**. (Android)
+  - Each payment shows up in a **Captured payments** card at the top of Today, with the shop, the amount and a suggested category. Tap **Log**, **Edit** or **Dismiss**.
+  - Ledger reads only the apps you tick. Nothing leaves your phone, and none of this is synced.
+- **Log automatically** — a switch that logs payments as they arrive while Ledger is open, or the moment you next open it, with an Undo.
+- **Teach other apps** — Touch 'n Go works out of the box. For any other bank or wallet, tap **Teach a new app**, pay with it once, then tap that alert under Recent alerts. You pick which figure is the amount and who was paid, and Ledger reads alerts like it from then on.
+- **Transfers are kept apart** — money sent to a person is labelled **Transfer** and always waits for you, even with Log automatically on, since it often isn't spending.
+
+### 🧪 Please test
+- If **Allow notification access** is greyed out: open App info for Ledger, tap ⋮, choose **Allow restricted settings**, then try again. Android does this for apps installed from a file.
+- Check that each Touch 'n Go payment shows up with the right amount and shop, and that reloads and money received do not.
+- Settings → Payment capture → **Recent alerts** shows exactly what Ledger read. Send the developer any alert it got wrong.
+- Android hides alerts that look like they hold a one-time code (for example a card's last 4 digits), so those can't be read.
+
+### 📋 Change log
 - Changed (Android): **Transfers are kept apart from payments in payment capture.** Touch 'n Go alerts worded as a transfer (transferred / sent to / DuitNow transfer, without "payment"/"paid") are flagged (`isTransferAlert`, `ParsedPayment.transfer`, `Captured.transfer`); the teach dialog asks "Payment or transfer?" (pre-picked from the wording) and stores it on the pattern (`CaptureTemplate.transfer`). Transfers are labelled "Transfer" with a short note, never auto-logged (even with Log automatically on) and left out of Log all. Payee names of 3+ words are fully title-cased ("Ahmad Bin Ali"); short shop names keep short caps words ("XM Food"). `CaptureTest` 13 cases; 6 new `capture.*` strings and the auto-log description updated in all seven languages.
 - Changed (Android): **Payment capture reads only Touch 'n Go out of the box; any other app must be taught first.** Settings lists just Touch 'n Go (built in / not installed) and taught apps (tick, "Alert types learned: n", Forget) — no full app list. **Teach a new app** offers likely bank/wallet apps (or search), then collects that app's alerts (`captureLearning`); tapping one under Recent alerts opens a dialog to pick the amount and who was paid (or the app's name). `util/Capture.kt` turns it into a pattern (`buildPattern` / `matchPattern`): same words, with amount, payee, codes, dates, times and AM/PM left open, checked against its own alert before saving; the taught alert becomes a captured payment. Patterns are stored device-only in `captureTemplates`; a different kind of alert from the same app isn't read and can be taught separately. Recent-alert log now keeps pkg/title/body. `CaptureTest` 12 cases; 18 new `capture.*` strings in all seven languages (`capture.showAll` removed).
 - Added (Android): **Log automatically** switch in Payment capture (`captureAuto`, device-only, off by default). On: captured payments are logged under their suggested category as soon as they arrive while Ledger is open, or the moment it next opens, with an Undo toast; turning it on logs whatever is waiting. Logging goes through the app (not the listener service) so cloud sync and budget alerts behave as for a typed spend. Parser now reads Touch 'n Go's "Payment To: X" wording and keeps short all-caps names (XM, KFC, ZUS) as written; real TNG alert added to `CaptureTest`. Capture intro reworded; 5 new `capture.*` strings in all seven languages.
 - Added (Android): **Payment capture** — with notification access on (Settings → Prefs → Payment capture), Ledger reads alerts only from the bank/e-wallet apps you tick (`util/CaptureService.kt`, a `NotificationListenerService`), pulls out the amount and merchant (`util/Capture.kt`: RM/MYR or your currency, spending words, skips money in, reloads, refunds, failed payments and promos, ignores "Balance" amounts; `CaptureTest`, 8 cases) and lists them in a **Captured payments** card at the top of Today with Log / Edit / Dismiss (undo) and Log all; category picked from your own history. Nothing is logged until you confirm. Device-only: `captureApps` pref and the `ledger-captured` / `ledger-capturelog` / `ledger-captureseen` keys are never synced; re-posted alerts are ignored for 10 minutes; Settings shows the last alerts read (✓ = payment found). Android hides alerts it thinks hold a code (e.g. "card ending 1234") from listeners, so those can't be read. 21 `capture.*` strings in all seven languages.
+
+---
 
 ## v0.1.12
 

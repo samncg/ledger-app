@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,7 +33,6 @@ import com.ledger.app.util.fmt
 import com.ledger.app.util.todayKey
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 /* Payments read from bank and wallet notifications, waiting to be logged or dismissed. */
 @Composable
@@ -66,7 +66,8 @@ private fun CapturedRow(vm: LedgerViewModel, s: LedgerState, c: Captured, onEdit
     val cs = MaterialTheme.colorScheme
     val cat = vm.capturedCategory(c)
     val catLabel = s.cats.find { it.id == cat }?.label ?: cat
-    val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(c.time))
+    val locale = LocalConfiguration.current.locales[0]
+    val time = SimpleDateFormat("HH:mm", locale).format(Date(c.time))
     val whenText = if (c.date == todayKey()) time else "${c.date} $time"
     Column(
         Modifier
