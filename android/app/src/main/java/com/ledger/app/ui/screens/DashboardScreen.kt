@@ -179,6 +179,10 @@ fun DashboardScreen(
                         vm.startEdit(entry)
                         showLog = true
                     },
+                    onEditCaptured = { c ->
+                        vm.editCaptured(c)
+                        showLog = true
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

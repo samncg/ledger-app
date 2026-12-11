@@ -23,6 +23,8 @@ import com.ledger.app.data.Balance
 import com.ledger.app.data.BudgetAlertState
 import com.ledger.app.data.Cat
 import com.ledger.app.data.Category
+import com.ledger.app.data.CaptureLogItem
+import com.ledger.app.data.Captured
 import com.ledger.app.data.DayCell
 import com.ledger.app.data.cleanTags
 import com.ledger.app.data.Expense
@@ -161,6 +163,10 @@ data class LedgerState(
     val isFirebaseConfigured: Boolean = FirebaseConfig.isConfigured,
     /** True when a stored blob couldn't be decoded — sync is paused to avoid overwriting it. */
     val dataCorrupt: Boolean = false,
+    /** Payments read from bank/wallet notifications, oldest first, waiting to be logged. */
+    val captured: List<Captured> = emptyList(),
+    /** The last notifications from watched apps, newest first, matched or not. */
+    val captureLog: List<CaptureLogItem> = emptyList(),
 ) {
     val activePiggy: Piggy get() = piggies.find { it.id == activePiggyId } ?: piggies.firstOrNull() ?: Piggy()
 }
@@ -323,6 +329,174 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             load()
             initFirebaseSync()
         }
+        /* The capture service writes from its own coroutine, so the lists are watched rather than
+           loaded once: a payment made while the app is open shows up straight away. */
+        viewModelScope.launch {
+            repo.capturedFlow().collect { list ->
+                _state.value = _state.value.copy(captured = list)
+                autoLogPending()
+            }
+        }
+        viewModelScope.launch {
+            repo.captureLogFlow().collect { list -> _state.value = _state.value.copy(captureLog = list) }
+        }
+    }
+
+    /* ─── Payment capture ─── */
+
+    /** The pending capture the log form was filled from; logging the form clears it. */
+    private var fromCaptureId: String? = null
+
+    fun capturedCategory(c: Captured): String {
+        val s = _state.value
+        return suggestCategory(c.note, s.cats.map { it.id }.toSet(), s.catMemory)
+            ?: s.cats.firstOrNull()?.id ?: "food"
+    }
+
+    /** Logs a captured payment as it is, under [cat] (or the suggested category). */
+    fun logCaptured(c: Captured, cat: String = capturedCategory(c)) {
+        val s = _state.value
+        val entry = Expense(
+            id = uid(),
+            date = c.date,
+            amount = c.amount,
+            categories = listOf(cat),
+            category = cat,
+            note = c.note.trim(),
+        )
+        val next = s.expenses + entry
+        update { it.copy(expenses = next) }
+        viewModelScope.launch {
+            repo.saveExpenses(next)
+            repo.removeCaptured(setOf(c.id))
+        }
+        val catName = s.cats.find { it.id == cat }?.label ?: cat
+        showToast(t("toast.logged", "amount" to fmt(c.amount, s.cur), "category" to catName), "success")
+        checkBudgetAlerts()
+    }
+
+    /** Captures already handed to auto-logging, so a re-emitted list can't log them twice. */
+    private val autoHandled = mutableSetOf<String>()
+
+    /**
+     * With "Log automatically" on, logs every waiting capture in one go. It runs whenever the
+     * pending list changes and once the app has loaded, so payments that arrived while Ledger was
+     * closed are logged the moment it opens. Going through [update] keeps cloud sync and budget
+     * alerts working exactly as for a typed-in spend.
+     */
+    private fun autoLogPending() {
+        val s = _state.value
+        if (!s.ready || !s.prefs.captureAuto) return
+        /* Transfers always wait: they are often not spending at all. */
+        val todo = s.captured.filter { it.id !in autoHandled && !it.transfer }
+        if (todo.isEmpty()) return
+        autoHandled += todo.map { it.id }
+        val entries = todo.map { c ->
+            val cat = capturedCategory(c)
+            Expense(id = uid(), date = c.date, amount = c.amount, categories = listOf(cat), category = cat, note = c.note.trim())
+        }
+        val next = s.expenses + entries
+        update { it.copy(expenses = next) }
+        viewModelScope.launch {
+            repo.saveExpenses(next)
+            repo.removeCaptured(todo.map { it.id }.toSet())
+        }
+        val msg = if (todo.size == 1) t(
+            "capture.autoLogged",
+            "amount" to fmt(todo[0].amount, s.cur),
+            "note" to todo[0].note.ifBlank { todo[0].app },
+        ) else t("capture.autoLoggedMany", "count" to todo.size)
+        val ids = entries.map { it.id }.toSet()
+        showToast(msg, "success", ToastAction(t("toast.actionUndo")) {
+            val back = _state.value.expenses.filter { it.id !in ids }
+            update { it.copy(expenses = back) }
+            viewModelScope.launch { repo.saveExpenses(back) }
+        })
+        checkBudgetAlerts()
+    }
+
+    fun setCaptureAuto(on: Boolean) {
+        updatePrefs { it.copy(captureAuto = on) }
+        autoLogPending()
+    }
+
+    fun dismissCaptured(c: Captured) {
+        viewModelScope.launch { repo.removeCaptured(setOf(c.id)) }
+        showToast(t("capture.dismissed"), "info", ToastAction(t("toast.actionUndo")) {
+            viewModelScope.launch { repo.recordCapture(dedupeKey = "undo|${c.id}|${System.currentTimeMillis()}", log = null, payment = c) }
+        })
+    }
+
+    /** Fills the log form from a capture so it can be changed before logging. */
+    fun editCaptured(c: Captured) {
+        cancelEdit()
+        amount = if (c.amount % 1.0 == 0.0) c.amount.toLong().toString() else c.amount.toString()
+        note = c.note
+        entryDate = c.date
+        selCats = listOf(capturedCategory(c))
+        fromCaptureId = c.id
+    }
+
+    /* ─── Teaching new apps ─── */
+
+    /** Starts collecting alerts from [pkg] so one can be taught. */
+    fun startLearning(pkg: String) = updatePrefs { p ->
+        p.copy(captureLearning = (p.captureLearning + pkg).distinct())
+    }
+
+    fun stopLearning(pkg: String) = updatePrefs { p -> p.copy(captureLearning = p.captureLearning - pkg) }
+
+    /** Drops everything taught for [pkg] and stops reading it. */
+    fun forgetApp(pkg: String) = updatePrefs { p ->
+        p.copy(
+            captureTemplates = p.captureTemplates.filter { it.pkg != pkg },
+            captureApps = p.captureApps - pkg,
+            captureLearning = p.captureLearning - pkg,
+        )
+    }
+
+    /**
+     * Teaches Ledger [item]: [amount] is the figure the user picked, [payee] who was paid (null for
+     * the app's name). Saves the pattern, starts reading the app, and turns this alert itself into
+     * a captured payment. Returns false when no pattern could be made from it.
+     */
+    fun teachCapture(item: CaptureLogItem, amount: com.ledger.app.util.AmountChoice, payee: String?, transfer: Boolean): Boolean {
+        val text = com.ledger.app.util.alertText(item.title, item.body)
+        val pattern = com.ledger.app.util.buildPattern(text, amount, payee)
+        if (pattern == null) {
+            showToast(t("capture.teachFailed"), "error")
+            return false
+        }
+        val template = com.ledger.app.data.CaptureTemplate(item.pkg, item.app, pattern, item.text, transfer)
+        updatePrefs { p ->
+            p.copy(
+                captureTemplates = (p.captureTemplates.filter { it.pkg != item.pkg || it.pattern != pattern } + template),
+                captureApps = (p.captureApps + item.pkg).distinct(),
+                captureLearning = p.captureLearning - item.pkg,
+            )
+        }
+        val note = payee?.let { com.ledger.app.util.cleanMerchant(it) } ?: item.app
+        val date = todayKey(
+            java.time.Instant.ofEpochMilli(item.time).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        )
+        viewModelScope.launch {
+            repo.updateCaptureLog { list -> list.map { if (it == item) it.copy(matched = true) else it } }
+            repo.recordCapture(
+                dedupeKey = "teach|${item.pkg}|${item.time}",
+                log = null,
+                payment = Captured(uid(), item.pkg, item.app, amount.value, note, date, item.time, item.text, transfer),
+            )
+        }
+        showToast(t("capture.learned", "app" to item.app), "success")
+        return true
+    }
+
+    fun setCaptureApp(pkg: String, on: Boolean) = updatePrefs { p ->
+        p.copy(captureApps = if (on) (p.captureApps + pkg).distinct() else p.captureApps - pkg)
+    }
+
+    fun clearCaptureLog() {
+        viewModelScope.launch { repo.clearCaptureLog() }
     }
 
     /**
@@ -397,6 +571,9 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             activePiggyId = piggies.first().id,
             recurring = spendRules(d.recurring ?: emptyList()),
             dataCorrupt = d.corruptKeys.isNotEmpty(),
+            /* Filled by their own watchers, which may have run before this load finished. */
+            captured = _state.value.captured,
+            captureLog = _state.value.captureLog,
         )
         val materialized = runRecurring(s)
         if (materialized != null) s = materialized
@@ -417,6 +594,8 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
             NotificationHelper.scheduleDailyReminder(repo.appContext, s.prefs.reminderHour, s.prefs.reminderMinute)
         }
         checkBudgetAlerts()
+        /* Payments captured while the app was closed. */
+        autoLogPending()
     }
 
     /** Keep the budget period equal to the current calendar month: realign the start to
@@ -1335,6 +1514,13 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
         )
         val next = s.expenses + entry
         update { it.copy(expenses = next) }
+        /* Clear the capture this form was filled from — unless the form was left and something
+           else logged later, which the amount no longer matching gives away. */
+        fromCaptureId?.let { id ->
+            if (s.captured.any { it.id == id && abs(it.amount - raw) < 0.005 })
+                viewModelScope.launch { repo.removeCaptured(setOf(id)) }
+        }
+        fromCaptureId = null
         amount = ""; note = ""; entryDate = todayKey(); receipt = null; tags = emptyList()
         val catName = s.cats.find { it.id == cat }?.label ?: cat
         showToast(
@@ -1401,6 +1587,7 @@ class LedgerViewModel(private val repo: Repository) : ViewModel() {
     }
 
     fun cancelEdit() {
+        fromCaptureId = null
         editingId = null; amount = ""; note = ""; entryDate = todayKey(); receipt = null; tags = emptyList()
     }
 

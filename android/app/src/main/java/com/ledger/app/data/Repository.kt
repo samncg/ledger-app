@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.decodeFromString
@@ -123,6 +124,65 @@ class Repository(private val context: Context) {
 
     val appContext: Context get() = context
 
+    /* ─── Payment capture (device-only, never synced) ─── */
+
+    suspend fun loadPrefs(): Prefs? =
+        readRaw("ledger-prefs")?.let { runCatching { json.decodeFromString<Prefs>(it) }.getOrNull() }
+
+    private inline fun <reified T> decodeList(raw: String?): List<T> =
+        raw?.let { runCatching { json.decodeFromString<List<T>>(it) }.getOrNull() } ?: emptyList()
+
+    fun capturedFlow(): Flow<List<Captured>> =
+        context.ledgerDataStore.data.map { decodeList<Captured>(it[stringPreferencesKey(K_CAPTURED)]) }
+
+    fun captureLogFlow(): Flow<List<CaptureLogItem>> =
+        context.ledgerDataStore.data.map { decodeList<CaptureLogItem>(it[stringPreferencesKey(K_CAPTURE_LOG)]) }
+
+    /**
+     * Records one notification from a watched app in a single atomic edit ([log] is null when a
+     * dismissed payment is only being put back). [dedupeKey] guards
+     * against apps that post the same alert again: an identical one within ten minutes is ignored.
+     * Returns true when [payment] was added to the pending list.
+     */
+    suspend fun recordCapture(dedupeKey: String, log: CaptureLogItem?, payment: Captured?, now: Long = System.currentTimeMillis()): Boolean {
+        var added = false
+        context.ledgerDataStore.edit { prefs ->
+            val seenK = stringPreferencesKey(K_CAPTURE_SEEN)
+            val seen = (prefs[seenK]?.let { runCatching { json.decodeFromString<Map<String, Long>>(it) }.getOrNull() }
+                ?: emptyMap()).filterValues { now - it < DEDUPE_MS }
+            if (dedupeKey in seen) return@edit
+            prefs[seenK] = json.encodeToString(seen + (dedupeKey to now))
+
+            if (log != null) {
+                val logK = stringPreferencesKey(K_CAPTURE_LOG)
+                prefs[logK] = json.encodeToString((listOf(log) + decodeList<CaptureLogItem>(prefs[logK])).take(20))
+            }
+
+            if (payment != null) {
+                val capK = stringPreferencesKey(K_CAPTURED)
+                prefs[capK] = json.encodeToString((decodeList<Captured>(prefs[capK]) + payment).takeLast(50))
+                added = true
+            }
+        }
+        return added
+    }
+
+    suspend fun removeCaptured(ids: Set<String>) {
+        context.ledgerDataStore.edit { prefs ->
+            val capK = stringPreferencesKey(K_CAPTURED)
+            prefs[capK] = json.encodeToString(decodeList<Captured>(prefs[capK]).filter { it.id !in ids })
+        }
+    }
+
+    suspend fun clearCaptureLog() = remove(K_CAPTURE_LOG)
+
+    suspend fun updateCaptureLog(f: (List<CaptureLogItem>) -> List<CaptureLogItem>) {
+        context.ledgerDataStore.edit { prefs ->
+            val logK = stringPreferencesKey(K_CAPTURE_LOG)
+            prefs[logK] = json.encodeToString(f(decodeList<CaptureLogItem>(prefs[logK])))
+        }
+    }
+
     suspend fun getLastSync(uid: String): Long {
         val k = stringPreferencesKey("ledger-synclast2")
         var result = 0L
@@ -159,11 +219,15 @@ class Repository(private val context: Context) {
             "ledger-theme", "ledger-theme-saved", "ledger-prefs", "ledger-settings",
             "ledger-expenses", "ledger-cats", "ledger-catbudgets", "ledger-topups",
             "ledger-balance", "ledger-piggy", "ledger-piggies", "ledger-recurring",
-            "ledger-budgetalerts",
+            "ledger-budgetalerts", K_CAPTURED, K_CAPTURE_LOG, K_CAPTURE_SEEN,
         ).forEach { remove(it) }
     }
 
     private companion object {
         const val TAG = "Repository"
+        const val K_CAPTURED = "ledger-captured"
+        const val K_CAPTURE_LOG = "ledger-capturelog"
+        const val K_CAPTURE_SEEN = "ledger-captureseen"
+        const val DEDUPE_MS = 10 * 60 * 1000L
     }
 }

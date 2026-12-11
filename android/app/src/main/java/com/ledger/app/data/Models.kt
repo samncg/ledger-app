@@ -211,6 +211,56 @@ data class Prefs(
     /** Friends recently added to a bill split, newest first, so they're one tap away next time.
     Kept on this device only (not synced). */
     val splitFriends: List<String> = emptyList(),
+    /** Packages whose notifications are read for payments (see CaptureService). Kept on this
+    device only (not synced): the apps installed differ from phone to phone. */
+    val captureApps: List<String> = emptyList(),
+    /** Log captured payments straight away instead of waiting for a tap. Device-only. */
+    val captureAuto: Boolean = false,
+    /** Apps picked under "Teach a new app" whose alerts are being collected until one is taught. */
+    val captureLearning: List<String> = emptyList(),
+    /** Alert patterns taught from real alerts — how any app but Touch 'n Go is read. Device-only. */
+    val captureTemplates: List<CaptureTemplate> = emptyList(),
+)
+
+/** One taught alert pattern (see util/Capture.kt buildPattern). */
+@Serializable
+data class CaptureTemplate(
+    val pkg: String,
+    val app: String,
+    val pattern: String,
+    /** The alert it was taught from, shown so the user knows which kind of alert it reads. */
+    val example: String,
+    /** Taught as a transfer: its captures always wait for the user, even with auto-log on. */
+    val transfer: Boolean = false,
+)
+
+/** A payment read from a bank or wallet notification, waiting for the user to log or dismiss it. */
+@Serializable
+data class Captured(
+    val id: String,
+    val pkg: String,
+    val app: String,
+    val amount: Double,
+    val note: String,
+    val date: String,
+    val time: Long,
+    /** The notification's own words, shown so the user can check what was read. */
+    val text: String,
+    /** Money sent to a person or account, not paid to a shop — never logged automatically. */
+    val transfer: Boolean = false,
+)
+
+/** One recent notification from a watched app, kept (last 20) so the parser can be tuned. */
+@Serializable
+data class CaptureLogItem(
+    val app: String,
+    val text: String,
+    val time: Long,
+    val matched: Boolean,
+    /* Kept so an alert Ledger couldn't read can be taught from (absent on older entries). */
+    val pkg: String = "",
+    val title: String = "",
+    val body: String = "",
 )
 
 /** Travel mode — while `active`, the home page is replaced by a travel page and

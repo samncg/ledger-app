@@ -1207,6 +1207,9 @@ private fun PrefsTab(vm: LedgerViewModel, s: LedgerState) {
             )
         }
 
+        SectionTitle(t("capture.title"))
+        CaptureSettings(vm, s)
+
         SectionTitle(t("sec.cloudSync"))
         if (s.isFirebaseConfigured) {
             val authUser = s.authUser
