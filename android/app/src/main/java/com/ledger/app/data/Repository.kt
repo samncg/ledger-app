@@ -2,10 +2,14 @@ package com.ledger.app.data
 
 import android.content.Context
 import android.util.Log
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.decodeFromString
@@ -126,49 +130,66 @@ class Repository(private val context: Context) {
 
     /* ─── Payment capture (device-only, never synced) ─── */
 
-    suspend fun loadPrefs(): Prefs? =
-        readRaw("ledger-prefs")?.let { runCatching { json.decodeFromString<Prefs>(it) }.getOrNull() }
+    private fun decodePrefs(raw: String?): Prefs? =
+        raw?.let { runCatching { json.decodeFromString<Prefs>(it) }.getOrNull() }
+
+    /** The saved prefs, read again only when they change (for the capture service). */
+    fun prefsFlow(): Flow<Prefs?> = rawFlow("ledger-prefs").map { decodePrefs(it) }.flowOn(Dispatchers.Default)
 
     private inline fun <reified T> decodeList(raw: String?): List<T> =
         raw?.let { runCatching { json.decodeFromString<List<T>>(it) }.getOrNull() } ?: emptyList()
 
+    /* Every write to the store re-emits it, so each list is decoded only when its own key changed,
+       and off the main thread. */
+    private fun rawFlow(key: String): Flow<String?> =
+        context.ledgerDataStore.data.map { it[stringPreferencesKey(key)] }.distinctUntilChanged()
+
     fun capturedFlow(): Flow<List<Captured>> =
-        context.ledgerDataStore.data.map { decodeList<Captured>(it[stringPreferencesKey(K_CAPTURED)]) }
+        rawFlow(K_CAPTURED).map { decodeList<Captured>(it) }.flowOn(Dispatchers.Default)
 
     fun captureLogFlow(): Flow<List<CaptureLogItem>> =
-        context.ledgerDataStore.data.map { decodeList<CaptureLogItem>(it[stringPreferencesKey(K_CAPTURE_LOG)]) }
+        rawFlow(K_CAPTURE_LOG).map { decodeList<CaptureLogItem>(it) }.flowOn(Dispatchers.Default)
 
     /**
-     * Records one notification from a watched app in a single atomic edit ([log] is null when a
-     * dismissed payment is only being put back). [dedupeKey] guards
+     * Records one notification from a watched app in a single atomic edit. [dedupeKey] guards
      * against apps that post the same alert again: an identical one within ten minutes is ignored.
-     * Returns true when [payment] was added to the pending list.
      */
-    suspend fun recordCapture(dedupeKey: String, log: CaptureLogItem?, payment: Captured?, now: Long = System.currentTimeMillis()): Boolean {
-        var added = false
+    suspend fun recordCapture(dedupeKey: String, log: CaptureLogItem, payment: Captured?) {
+        val now = System.currentTimeMillis()
         context.ledgerDataStore.edit { prefs ->
             val seenK = stringPreferencesKey(K_CAPTURE_SEEN)
             val seen = (prefs[seenK]?.let { runCatching { json.decodeFromString<Map<String, Long>>(it) }.getOrNull() }
                 ?: emptyMap()).filterValues { now - it < DEDUPE_MS }
             if (dedupeKey in seen) return@edit
             prefs[seenK] = json.encodeToString(seen + (dedupeKey to now))
-
-            if (log != null) {
-                val logK = stringPreferencesKey(K_CAPTURE_LOG)
-                prefs[logK] = json.encodeToString((listOf(log) + decodeList<CaptureLogItem>(prefs[logK])).take(20))
-            }
-
-            if (payment != null) {
-                val capK = stringPreferencesKey(K_CAPTURED)
-                prefs[capK] = json.encodeToString((decodeList<Captured>(prefs[capK]) + payment).takeLast(50))
-                added = true
-            }
+            val logK = stringPreferencesKey(K_CAPTURE_LOG)
+            prefs[logK] = json.encodeToString((listOf(log) + decodeList<CaptureLogItem>(prefs[logK])).take(20))
+            if (payment != null) addTo(prefs, listOf(payment))
         }
-        return added
+    }
+
+    /** Puts payments on the pending list (an Undo, or an alert just taught). */
+    suspend fun addCaptured(items: List<Captured>) {
+        context.ledgerDataStore.edit { addTo(it, items) }
+    }
+
+    private fun addTo(prefs: MutablePreferences, items: List<Captured>) {
+        val capK = stringPreferencesKey(K_CAPTURED)
+        val ids = items.map { it.id }.toSet()
+        prefs[capK] = json.encodeToString((decodeList<Captured>(prefs[capK]).filter { it.id !in ids } + items).takeLast(50))
     }
 
     suspend fun removeCaptured(ids: Set<String>) {
         context.ledgerDataStore.edit { prefs ->
+            val capK = stringPreferencesKey(K_CAPTURED)
+            prefs[capK] = json.encodeToString(decodeList<Captured>(prefs[capK]).filter { it.id !in ids })
+        }
+    }
+
+    /** Saves [expenses] and takes [ids] off the pending list in one edit. */
+    suspend fun saveExpensesTakingCaptured(expenses: List<Expense>, ids: Set<String>) {
+        context.ledgerDataStore.edit { prefs ->
+            prefs[stringPreferencesKey("ledger-expenses")] = json.encodeToString(expenses)
             val capK = stringPreferencesKey(K_CAPTURED)
             prefs[capK] = json.encodeToString(decodeList<Captured>(prefs[capK]).filter { it.id !in ids })
         }

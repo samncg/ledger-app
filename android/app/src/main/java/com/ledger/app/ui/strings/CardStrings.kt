@@ -201,6 +201,7 @@ val CARD_STRINGS: Map<String, String> = mapOf(
     "capture.autoOn" to "Payments are logged as soon as they arrive while Ledger is open, or the next time you open it. You can change or delete them in History. Transfers always wait for you.",
     "capture.autoOff" to "Payments wait on Today until you tap Log.",
     "capture.autoLogged" to "Logged {amount} · {note} automatically",
+    "capture.loggedMany" to "Logged {count} payments",
     "capture.autoLoggedMany" to "Logged {count} payments automatically",
     "capture.appsDesc" to "Touch 'n Go is read out of the box. Any other app has to be taught first, from one of its real payment alerts.",
     "capture.builtIn" to "Built in",

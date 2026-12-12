@@ -135,4 +135,82 @@ class CaptureTest {
         )!!
         assertEquals(false, pay.transfer)
     }
+
+    /* ── Cases from the round-2 review ── */
+
+    private fun teach(title: String, body: String, payee: String?): String {
+        val f = alertText(title, body)
+        return buildPattern(f, amountChoices(f).first { it.value > 1 }, payee)!!
+    }
+
+    @Test
+    fun taughtPayeeIsMatchedAsAWholeWord() {
+        val pat = teach("Bank", "Instant Transfer of RM 50.00 to TAN successful.", "TAN")
+        val r = matchPattern(pat, alertText("Bank", "Instant Transfer of RM 20.00 to LIM KOK WAI successful."), "Bank")!!
+        assertEquals(20.0, r.amount, 0.0)
+        assertEquals("Lim Kok Wai", r.note)
+    }
+
+    @Test
+    fun taughtPatternSkipsRefunds() {
+        val pat = teach("Bank", "RM 12.00 paid to KFC", "KFC")
+        assertEquals(12.0, matchPattern(pat, alertText("Bank", "RM 12.00 paid to McD"), "Bank")!!.amount, 0.0)
+        assertNull(matchPattern(pat, alertText("Bank", "RM 12.00 paid to KFC refunded"), "Bank"))
+    }
+
+    @Test
+    fun repeatedPayeeStaysFast() {
+        val body = "Paid RM5.00 to KFC. KFC thanks you. KFC KFC KFC KFC rewards."
+        val pat = teach("Bank", body, "KFC")
+        val junk = alertText("Bank", "Paid RM5.00 to " + "ABC ".repeat(200) + " thanks you.")
+        val t0 = System.nanoTime()
+        matchPattern(pat, junk, "Bank")
+        assert((System.nanoTime() - t0) / 1_000_000 < 200) { "matching took too long" }
+    }
+
+    @Test
+    fun balanceInAnEarlierSentenceDoesNotHideThePayment() {
+        assertEquals(5.20, p("eWallet", "Balance RM80.00. Paid RM5.20 at KK Mart.")!!.amount, 0.0)
+        assertEquals(5.00, p("Payment", "Wallet balance low. Paid RM5.00 at KFC.")!!.amount, 0.0)
+    }
+
+    @Test
+    fun rewardLinesDoNotDropAPayment() {
+        assertEquals(8.0, p("Paid", "You paid RM8.00 to Kedai Ali. You will receive 8 points!")!!.amount, 0.0)
+        assertEquals(50.0, p("Payment", "You paid RM 50.00 to Sunway Hotel for deposit.")!!.amount, 0.0)
+        assertNull(p("Payment received", "You received RM20.00 from Ali."))
+    }
+
+    @Test
+    fun cashbackAndReferenceNumbersAreNotTheAmount() {
+        assertEquals(10.0, p("Payment successful", "Cashback RM0.50 earned! You paid RM 10.00 at KFC.")!!.amount, 0.0)
+        assertEquals(5.0, p("Payment", "Ref TRM123456. You paid RM5.00 to KFC")!!.amount, 0.0)
+    }
+
+    @Test
+    fun merchantNamesWithDigitsAndDots() {
+        assertEquals("7-Eleven", p("Payment", "You paid RM5.00 to 7-ELEVEN on 11 Dec.")!!.note)
+        assert("7-ELEVEN" in payeeChoices(alertText("MAE", "You paid RM 5.00 to 7-ELEVEN on 11 Dec 2026.")))
+        assertEquals("A+B (M)", p("Payment", "You paid RM5.00 to A+B (M) Sdn. Bhd. successfully")!!.note)
+        assertEquals("A+B (M)", cleanMerchant("A+B (M) SDN. BHD."))
+        assertEquals("KFC", p("Card", "Spent RM5.00 @ KFC")!!.note)
+    }
+
+    @Test
+    fun emptyCleanedNameFallsBackToTheApp() {
+        assertEquals("Wallet", p("Payment", "Paid RM5.00 to ENTERPRISE.")!!.note)
+    }
+
+    @Test
+    fun malayWording() {
+        assert(isTransferAlert("Pemindahan DuitNow RM20.00 kepada AHMAD BIN ALI berjaya"))
+        assertEquals(15.0, p("Bayaran", "RM15.00 telah ditolak daripada e-dompet anda.")!!.amount, 0.0)
+    }
+
+    @Test
+    fun datesTimesAndCurrencyAreNotChoices() {
+        val f = alertText("Bank", "Paid MYR 5.00 to Kedai Ali on 11.12.2026 at 12.41pm")
+        assertEquals(listOf(5.0), amountChoices(f).map { it.value })
+        assert(payeeChoices(f).none { it.equals("MYR", ignoreCase = true) })
+    }
 }

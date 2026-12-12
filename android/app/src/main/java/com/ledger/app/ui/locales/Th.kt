@@ -690,6 +690,7 @@ val TH_STRINGS: Map<String, String> = mapOf(
     "capture.autoOn" to "ถ้าเปิด Ledger อยู่ รายการจ่ายจะถูกบันทึกทันทีที่เข้ามา หรือจะบันทึกเมื่อคุณเปิดแอปครั้งถัดไป แก้ไขหรือลบได้ในประวัติ การโอนเงินจะรอคุณเสมอ",
     "capture.autoOff" to "รายการจ่ายจะรออยู่ในหน้าวันนี้จนกว่าคุณจะแตะบันทึก",
     "capture.autoLogged" to "บันทึกอัตโนมัติแล้ว {amount} · {note}",
+    "capture.loggedMany" to "บันทึกแล้ว {count} รายการ",
     "capture.autoLoggedMany" to "บันทึกอัตโนมัติแล้ว {count} รายการ",
     "capture.appsDesc" to "Touch 'n Go อ่านได้ทันที แอปอื่นต้องสอนก่อน โดยใช้การแจ้งเตือนการจ่ายเงินจริงของแอปนั้น",
     "capture.builtIn" to "มีในตัว",

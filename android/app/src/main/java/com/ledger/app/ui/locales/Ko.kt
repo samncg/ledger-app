@@ -690,6 +690,7 @@ val KO_STRINGS: Map<String, String> = mapOf(
     "capture.autoOn" to "Ledger가 열려 있으면 결제가 들어오는 즉시, 닫혀 있으면 다음에 열 때 기록됩니다. 기록 내역에서 수정하거나 삭제할 수 있습니다. 송금은 항상 확인을 기다립니다.",
     "capture.autoOff" to "결제는 '기록'을 누를 때까지 오늘 화면에 남아 있습니다.",
     "capture.autoLogged" to "{amount} · {note} 자동 기록됨",
+    "capture.loggedMany" to "결제 {count}건 기록됨",
     "capture.autoLoggedMany" to "결제 {count}건 자동 기록됨",
     "capture.appsDesc" to "Touch 'n Go는 바로 읽을 수 있습니다. 다른 앱은 실제 결제 알림 하나로 먼저 가르쳐야 합니다.",
     "capture.builtIn" to "기본 제공",

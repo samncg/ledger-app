@@ -690,6 +690,7 @@ val ES_STRINGS: Map<String, String> = mapOf(
     "capture.autoOn" to "Los pagos se registran en cuanto llegan si Ledger está abierto, o la próxima vez que lo abras. Puedes cambiarlos o borrarlos en Historial. Las transferencias siempre te esperan.",
     "capture.autoOff" to "Los pagos esperan en Hoy hasta que toques Registrar.",
     "capture.autoLogged" to "{amount} · {note} registrado automáticamente",
+    "capture.loggedMany" to "{count} pagos registrados",
     "capture.autoLoggedMany" to "{count} pagos registrados automáticamente",
     "capture.appsDesc" to "Touch 'n Go se lee desde el principio. Cualquier otra app hay que enseñársela antes, con uno de sus avisos de pago reales.",
     "capture.builtIn" to "Incluida",

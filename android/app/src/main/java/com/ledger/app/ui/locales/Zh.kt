@@ -716,6 +716,7 @@ val ZH_STRINGS: Map<String, String> = mapOf(
     "capture.autoOn" to "Ledger 打开时，支付一到就会记账；如果没打开，会在你下次打开时记账。你可以在历史记录中修改或删除。转账始终等你处理。",
     "capture.autoOff" to "支付会留在“今天”页面，等你点“记账”。",
     "capture.autoLogged" to "已自动记账：{amount} · {note}",
+    "capture.loggedMany" to "已记账 {count} 笔支付",
     "capture.autoLoggedMany" to "已自动记账 {count} 笔支付",
     "capture.appsDesc" to "Touch 'n Go 可直接读取。其他应用需要先用它的一条真实支付通知来教会 Ledger。",
     "capture.builtIn" to "内置",

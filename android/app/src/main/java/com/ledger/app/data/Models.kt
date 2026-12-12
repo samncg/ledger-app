@@ -248,6 +248,9 @@ data class Captured(
     val text: String,
     /** Money sent to a person or account, not paid to a shop — never logged automatically. */
     val transfer: Boolean = false,
+    /** Waits for a tap even with auto-log on: its automatic log was undone, or it was just taught
+        from an old alert the user may have typed in already. */
+    val held: Boolean = false,
 )
 
 /** One recent notification from a watched app, kept (last 20) so the parser can be tuned. */

@@ -111,24 +111,22 @@ fun CaptureSettings(vm: LedgerViewModel, s: LedgerState) {
     ) { vm.setCaptureAuto(it) }
 
     val ticked = s.prefs.captureApps.toSet()
-    val taughtPkgs = s.prefs.captureTemplates.map { it.pkg }.distinct().filter { it != TNG_PKG }
+    val taught = s.prefs.captureTemplates.filter { it.pkg != TNG_PKG }.groupBy { it.pkg }
 
     /* Apps: Touch 'n Go (read out of the box), then the apps taught from their own alerts. */
     FieldLabel(t("capture.apps"))
     SectionDesc(t("capture.appsDesc"))
-    val tngInstalled = remember { isInstalled(context, TNG_PKG) }
+    val tngInstalled = remember { CaptureService.installedLabel(context, TNG_PKG) != null }
     AppRow(
         label = "Touch 'n Go eWallet",
         sub = if (tngInstalled) t("capture.builtIn") else t("capture.notInstalled"),
         checked = TNG_PKG in ticked,
         onCheck = { vm.setCaptureApp(TNG_PKG, it) },
     )
-    taughtPkgs.forEach { pkg ->
-        val n = s.prefs.captureTemplates.count { it.pkg == pkg }
-        val label = s.prefs.captureTemplates.first { it.pkg == pkg }.app
+    taught.forEach { (pkg, templates) ->
         AppRow(
-            label = label,
-            sub = t("capture.learnedCount", "count" to n),
+            label = templates.first().app,
+            sub = t("capture.learnedCount", "count" to templates.size),
             checked = pkg in ticked,
             onCheck = { vm.setCaptureApp(pkg, it) },
             trailing = { Btn(t("capture.forget"), onClick = { vm.forgetApp(pkg) }, variant = "ghost", small = true) },
@@ -162,7 +160,7 @@ fun CaptureSettings(vm: LedgerViewModel, s: LedgerState) {
         )
     } else {
         TeachAppPicker(
-            exclude = (listOf(TNG_PKG) + taughtPkgs + s.prefs.captureLearning).toSet(),
+            exclude = setOf(TNG_PKG) + taught.keys + s.prefs.captureLearning,
             onPick = { vm.startLearning(it); picking = false },
             onCancel = { picking = false },
         )
@@ -175,7 +173,9 @@ fun CaptureSettings(vm: LedgerViewModel, s: LedgerState) {
         SectionDesc(t("capture.recentDesc"))
         val fmtTime = remember { SimpleDateFormat("d MMM HH:mm", Locale.getDefault()) }
         s.captureLog.take(10).forEach { item ->
-            val teachable = !item.matched && item.pkg.isNotEmpty() && amountChoices(alertText(item.title, item.body)).isNotEmpty()
+            val teachable = remember(item) {
+                !item.matched && item.pkg.isNotEmpty() && amountChoices(alertText(item.title, item.body)).isNotEmpty()
+            }
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -201,11 +201,6 @@ fun CaptureSettings(vm: LedgerViewModel, s: LedgerState) {
         if (vm.teachCapture(item, amount, payee, transfer)) teaching = null
     } }
 }
-
-private fun isInstalled(context: android.content.Context, pkg: String): Boolean = runCatching {
-    @Suppress("DEPRECATION")
-    context.packageManager.getApplicationInfo(pkg, 0); true
-}.getOrDefault(false)
 
 @Composable
 private fun AppRow(

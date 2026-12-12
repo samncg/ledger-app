@@ -412,7 +412,7 @@ fun HubTabBody(
     onMoveMoney: () -> Unit,
     onEditBudget: () -> Unit,
     onEditEntry: (HistoryEntry) -> Unit,
-    onEditCaptured: (com.ledger.app.data.Captured) -> Unit = {},
+    onEditCaptured: (com.ledger.app.data.Captured) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (tab) {
@@ -445,7 +445,7 @@ fun HubTabBody(
         else -> HubPage(listState, modifier) {
             /* Payments read from notifications sit on top, so they're seen as soon as the app opens. */
             if (s.captured.isNotEmpty()) {
-                item { com.ledger.app.ui.components.cards.CapturedCard(vm, s, onEditCaptured) }
+                item(key = "captured") { com.ledger.app.ui.components.cards.CapturedCard(vm, s, onEditCaptured) }
             }
             if (s.travelActive) {
                 /* Travel mode swaps the whole Today page for the trip's own. */
@@ -454,7 +454,6 @@ fun HubTabBody(
             } else {
                 item { Hero(s, { fmt(it, s.cur) }, onMoveMoney, progressFrozen, onToggleSavedMonth = { vm.toggleSavedMonth(it) }) }
             }
-
         }
     }
 }

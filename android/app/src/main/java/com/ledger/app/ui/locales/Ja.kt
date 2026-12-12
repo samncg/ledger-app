@@ -690,6 +690,7 @@ val JA_STRINGS: Map<String, String> = mapOf(
     "capture.autoOn" to "Ledger を開いていれば支払いは届いてすぐ記録され、閉じていれば次に開いたときに記録されます。履歴で変更や削除ができます。送金は常にあなたの確認を待ちます。",
     "capture.autoOff" to "支払いは「記録」をタップするまで「今日」に残ります。",
     "capture.autoLogged" to "{amount} · {note} を自動で記録しました",
+    "capture.loggedMany" to "{count}件の支払いを記録しました",
     "capture.autoLoggedMany" to "{count}件の支払いを自動で記録しました",
     "capture.appsDesc" to "Touch 'n Go は最初から読み取れます。ほかのアプリは、実際の支払い通知を1つ使って先に教える必要があります。",
     "capture.builtIn" to "組み込み",

@@ -690,6 +690,7 @@ val RU_STRINGS: Map<String, String> = mapOf(
     "capture.autoOn" to "Платежи записываются сразу, если Ledger открыт, или при следующем открытии. Изменить или удалить их можно в Истории. Переводы всегда ждут вас.",
     "capture.autoOff" to "Платежи ждут на экране «Сегодня», пока вы не нажмёте «Записать».",
     "capture.autoLogged" to "Записано автоматически: {amount} · {note}",
+    "capture.loggedMany" to "Записано платежей: {count}",
     "capture.autoLoggedMany" to "Автоматически записано платежей: {count}",
     "capture.appsDesc" to "Touch 'n Go читается сразу. Любое другое приложение нужно сначала обучить на одном из его настоящих уведомлений о платеже.",
     "capture.builtIn" to "Встроено",

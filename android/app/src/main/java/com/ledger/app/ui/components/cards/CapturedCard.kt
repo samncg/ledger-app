@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,7 +31,6 @@ import com.ledger.app.ui.components.SmallChip
 import com.ledger.app.ui.components.innerSurfaceColor
 import com.ledger.app.ui.t
 import com.ledger.app.util.fmt
-import com.ledger.app.util.todayKey
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -52,7 +52,7 @@ fun CapturedCard(vm: LedgerViewModel, s: LedgerState, onEdit: (Captured) -> Unit
         if (payments.size > 1) {
             Btn(
                 t("capture.logAll", "count" to payments.size),
-                onClick = { payments.forEach { vm.logCaptured(it) } },
+                onClick = { vm.logCaptured(payments) },
                 variant = "secondary",
                 small = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -67,8 +67,10 @@ private fun CapturedRow(vm: LedgerViewModel, s: LedgerState, c: Captured, onEdit
     val cat = vm.capturedCategory(c)
     val catLabel = s.cats.find { it.id == cat }?.label ?: cat
     val locale = LocalConfiguration.current.locales[0]
-    val time = SimpleDateFormat("HH:mm", locale).format(Date(c.time))
-    val whenText = if (c.date == todayKey()) time else "${c.date} $time"
+    val whenText = remember(c.time, locale, s.today) {
+        val time = SimpleDateFormat("HH:mm", locale).format(Date(c.time))
+        if (c.date == s.today) time else "${c.date} $time"
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -122,7 +124,7 @@ private fun CapturedRow(vm: LedgerViewModel, s: LedgerState, c: Captured, onEdit
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
                 Btn(t("capture.dismiss"), onClick = { vm.dismissCaptured(c) }, variant = "ghost", small = true)
                 Btn(t("capture.edit"), onClick = { onEdit(c) }, variant = "ghost", small = true)
-                Btn(t("capture.log"), onClick = { vm.logCaptured(c, cat) }, small = true)
+                Btn(t("capture.log"), onClick = { vm.logCaptured(listOf(c), cat) }, small = true)
             }
         }
     }

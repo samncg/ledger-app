@@ -12,6 +12,10 @@ val ISO: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
 
 fun todayKey(d: LocalDate = LocalDate.now()): String = d.format(ISO)
 
+/** The local date of [millis] (e.g. a notification's post time), as a date key. */
+fun dayKeyOf(millis: Long): String =
+    todayKey(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+
 fun parseDate(s: String): LocalDate = LocalDate.parse(s)
 
 /** Parse a yyyy-MM-dd key, or null when it is blank/malformed. */
