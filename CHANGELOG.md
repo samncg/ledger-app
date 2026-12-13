@@ -13,7 +13,40 @@
 
 ## Unreleased
 
+## v0.1.13-beta.2
+
+A private, local-first budgeting app that tracks your daily allowance and banks whatever you don't spend.
+
+**Pre-release for real-life testing.** Beta 2 makes payment capture more reliable after four rounds of review and testing. Built on 0.1.12. Android only. Install it over beta 1: your data and taught apps are kept.
+
+### 🐛 Fixes
+- **No more double entries.** A double tap on Log, or tapping Log while "Log automatically" was working, could log one payment twice. Now it's always logged once.
+- **Edit works as expected.** If you change the amount in Edit and log it, the payment now leaves the card. Before, it stayed there and could be logged again.
+- **Undo no longer loses a payment.** Undo after an automatic log now puts the payment back on the card, where it waits for you instead of logging itself again.
+- **A newly taught alert waits for you.** The alert you teach from is often one you already typed in, so it's never logged automatically.
+- **Right day near midnight.** A payment made just before midnight now lands on that day.
+- **Better reading of alerts:**
+  - A short payee like "TAN" no longer matches inside other words.
+  - Refunds and failed payments from taught apps are ignored.
+  - A balance or cashback figure isn't mistaken for the payment.
+  - "You will receive points" lines no longer hide a real payment.
+  - Shops like 7-Eleven, "Sdn. Bhd." names and "@ KFC" are read correctly.
+  - Malay alerts ("Bayaran", "Pemindahan") are understood.
+- **Teaching is cleaner.** Dates, times and "MYR" are no longer offered as choices. A taught app keeps working when its reference codes are in capitals.
+
+### 🔧 Improvements
+- Faster and lighter: Ledger ignores alerts from apps you haven't ticked without reading storage, and its capture work no longer runs on the main thread.
+- Backups no longer include your taught alerts, which hold real payment text.
+
+### 🧪 Please test
+- Pay with Touch 'n Go as usual and check that each payment shows up once, with the right amount and shop.
+- Try Edit, Dismiss, Undo and Log automatically on real payments.
+- Settings → Payment capture → **Recent alerts** shows exactly what Ledger read. Send the developer any alert it got wrong.
+
+### 📋 Change log
 - Fixed (Android): **payment capture hardening (4 review/test rounds).** Logging: a double tap, Log racing auto-log, a crash mid-save or a cloud sync landing mid-tap can no longer log one payment twice (`handled` set + `dropCaptured`; expenses and pending-list removal saved in one edit via `saveExpensesTakingCaptured`; `applyRemote`/`load` keep the live capture lists); Log / Log all / auto-log share one `logCaptured(items, cat, auto)` with one toast (`capture.loggedMany`, 7 languages); Edit → Log now always clears the capture (closing the log screen drops a capture's draft instead); Undo after auto-log puts payments back on the card `held` (never auto-logged again), and a just-taught alert is held too; capture date comes from the alert's post time; card times refresh after midnight. Parsing (`util/Capture.kt`): taught payees match whole words only and must read back, repeats use `\k<who>` (no backtracking blow-up), taught matches skip refunds/failed/reversed; a balance/cashback figure only counts as such in the same clause; currency needs a left boundary (no "TRM123456"); reward/deposit lines no longer drop real payments; "7-ELEVEN", "Sdn. Bhd." and "@ KFC" merchants read right; empty cleaned names fall back to the app; Malay "pemindahan"/"bayaran"/"ditolak"; dates, times and "MYR" are no longer teach choices; the word after Ref/ID/code labels stays open; word lists compiled once. Service keeps prefs in memory (`prefsFlow`) and drops unwatched apps without reading storage; capture lists decode off the main thread only when their key changes. Backups leave out device-only prefs. Tests: 15 new cases in `CaptureTest` + seeded `CaptureFuzzTest` (3,000 random alerts, 500 TNG alerts, 300 taught-pattern reads). On a phone: 30 alerts in 1 s all captured once, reposts ignored, 70 auto-logged with no duplicates across a restart.
+
+---
 
 ## v0.1.13-beta.1
 
